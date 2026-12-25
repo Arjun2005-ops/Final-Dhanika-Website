@@ -90,6 +90,45 @@ To add a new product: add a new object to the PRODUCTS_DATA array.
 To change a price: update the relevant property in the prices object.
 
 
+ADMIN DASHBOARD (SUPABASE)
+-------------------------
+The private dashboard is at /admin.html. It uses Supabase Auth, a database,
+and Supabase Storage so published edits are shared with all website visitors.
+The dashboard cannot save changes until Supabase is configured.
+
+One-time setup:
+1. Create a Supabase project and open its SQL Editor.
+2. Run the SQL in supabase/setup.sql.
+3. In Supabase Authentication → Users, create the store-owner account with
+   an email address and a new, strong password. Do not reuse a password that
+   has been shared in chat or used elsewhere.
+4. In the SQL Editor, grant that account store-admin access. Replace the
+   example address with the exact email used for the Supabase account:
+
+   insert into public.admin_users (user_id)
+   select id from auth.users where email = 'owner@example.com'
+   on conflict (user_id) do nothing;
+
+   Confirm that the query inserted one row. Do not grant admin access to
+   customer accounts.
+5. In Supabase Project Settings → API, copy the Project URL and the
+   publishable/anon key into js/supabase-config.js. These are public client
+   settings; never put the service-role key, an account password, or other
+   private keys in website files.
+6. Publish the entire website over HTTPS. In Supabase Authentication → URL
+   Configuration, set the deployed site as the Site URL and add its URL to
+   the allowed redirect URLs.
+7. Open /admin.html, sign in with the Supabase admin email and password, and
+   select “Load current catalog into Supabase” once to import the existing
+   products. Afterwards, edit products or create new sections in the dashboard.
+
+The admin form supports product descriptions, prices, photos and videos, and
+custom sections on the home page, shop page, or both. Uploaded media is stored
+in the public store-media bucket; only admin accounts can upload or change it.
+Database row-level security controls edits on the server. The Supabase
+publishable/anon key alone does not grant admin privileges.
+
+
 CUSTOMIZING BUSINESS DETAILS (Phone, Email, Location)
 ------------------------------------------------------
 Open: js/main.js

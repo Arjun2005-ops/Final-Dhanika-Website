@@ -12,6 +12,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const emptyCartWarning = document.getElementById("checkout-empty-warning");
   const checkoutFormCard = document.getElementById("checkout-form-card");
 
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
   function loadCheckoutSummary() {
     const cart = getCart();
 
@@ -34,10 +40,10 @@ document.addEventListener("DOMContentLoaded", () => {
         return `
           <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid var(--color-border-light); font-size: 0.9rem;">
             <div style="display: flex; align-items: center; gap: 0.75rem;">
-              <img src="${item.image}" alt="${item.name}" style="width: 48px; height: 48px; border-radius: 8px; object-fit: cover;">
+              <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" style="width: 48px; height: 48px; border-radius: 8px; object-fit: cover;">
               <div>
-                <strong style="color: var(--color-deep-burgundy);">${item.name}</strong>
-                <div style="font-size: 0.78rem; color: var(--color-burgundy);">${capitalize(item.variant)} × ${item.quantity}</div>
+                <strong style="color: var(--color-deep-burgundy);">${escapeHtml(item.name)}</strong>
+                <div style="font-size: 0.78rem; color: var(--color-burgundy);">${escapeHtml(capitalize(item.variant))} × ${item.quantity}</div>
               </div>
             </div>
             <span style="font-weight: 700; color: var(--color-text-main);">₹${itemTotal}</span>
@@ -58,16 +64,6 @@ document.addEventListener("DOMContentLoaded", () => {
       const cart = getCart();
       if (cart.length === 0) {
         showToast("Your shopping bag is empty. Please add flowers first.", "error");
-        return;
-      }
-
-      if (typeof isUserLoggedIn === "function" && !isUserLoggedIn()) {
-        showToast("Please login before confirming your order! 🌸", "error");
-        if (typeof openAuthModal === "function") {
-          openAuthModal("login", {
-            reason: "Please login to complete your order confirmation."
-          });
-        }
         return;
       }
 

@@ -22,13 +22,29 @@ const STORE_CONFIG = {
 };
 
 // ==========================================================================
-// 2. LOCALSTORAGE CART HELPERS
+// 2. LOCALSTORAGE CART HELPERS — Per-User Cart System
 // ==========================================================================
-const CART_STORAGE_KEY = "fiona_florist_cart_v1";
+
+/**
+ * Returns the localStorage key for the current logged-in user's cart.
+ * Each user gets their own cart: "fiona_cart_<mobile>"
+ * Returns null if no one is logged in.
+ */
+function getCartStorageKey() {
+  try {
+    const session = JSON.parse(localStorage.getItem('fiona_auth_session_v1'));
+    if (session && session.mobile) {
+      return 'fiona_cart_' + session.mobile;
+    }
+  } catch (e) {}
+  return null; // Not logged in
+}
 
 function getCart() {
+  const key = getCartStorageKey();
+  if (!key) return []; // Not logged in → empty cart
   try {
-    const data = localStorage.getItem(CART_STORAGE_KEY);
+    const data = localStorage.getItem(key);
     return data ? JSON.parse(data) : [];
   } catch (err) {
     console.error("Error reading cart from localStorage:", err);
@@ -37,8 +53,10 @@ function getCart() {
 }
 
 function saveCart(cart) {
+  const key = getCartStorageKey();
+  if (!key) return; // Not logged in → do nothing
   try {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    localStorage.setItem(key, JSON.stringify(cart));
     updateCartBadges();
   } catch (err) {
     console.error("Error saving cart to localStorage:", err);
@@ -64,30 +82,16 @@ function updateCartBadges() {
 }
 
 /**
- * Add product with variant to cart
- * Security Gatekeeper: Only logged in users are permitted to add creations to bag.
- * Item key is combination of id and variant (e.g. "rose-single_single")
+ * Add product with variant to cart.
+ * Requires user to be logged in — shows login modal if not.
  */
 function addToCart(productId, variant = "single", quantity = 1) {
-  // Check if user is logged in
-  let loggedIn = false;
-  if (typeof isUserLoggedIn === "function") {
-    loggedIn = isUserLoggedIn();
-  } else {
-    try {
-      loggedIn = localStorage.getItem("fiona_florist_current_user_v1") !== null;
-    } catch (e) {
-      loggedIn = false;
-    }
-  }
-
-  if (!loggedIn) {
-    showToast("Please login first to add flowers to your bag! 🌸", "error");
+  // ── Require login ──────────────────────────────────────────
+  if (!getCartStorageKey()) {
+    showToast("Please login or create an account to add items to your bag. 🌸", "error");
+    // Open login modal if auth system is loaded
     if (typeof openAuthModal === "function") {
-      openAuthModal("login", {
-        reason: "Please login to your account to add items to your shopping bag.",
-        pendingProduct: { productId, variant, quantity }
-      });
+      setTimeout(() => openAuthModal("login"), 500);
     }
     return;
   }
@@ -143,7 +147,11 @@ function showToast(message, type = "success") {
   toast.className = `toast toast-${type}`;
   
   const icon = type === "success" ? "🌸" : "⚠️";
-  toast.innerHTML = `<span>${icon}</span><span>${message}</span>`;
+  const iconElement = document.createElement("span");
+  iconElement.textContent = icon;
+  const messageElement = document.createElement("span");
+  messageElement.textContent = message;
+  toast.replaceChildren(iconElement, messageElement);
   container.appendChild(toast);
 
   // Trigger entrance transition

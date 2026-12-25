@@ -51,14 +51,6 @@
           </svg>
         </button>
 
-        <button type="button" class="icon-btn auth-nav-btn" aria-label="Account Login or Profile" title="Account">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span class="user-status-dot" style="display: none;"></span>
-        </button>
-
         <a href="cart.html" class="icon-btn" aria-label="Shopping Cart">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
@@ -97,7 +89,6 @@
       <li><a href="custom-order.html">Custom Orders</a></li>
       <li><a href="contact.html">Contact & FAQ</a></li>
       <li><a href="cart.html">Shopping Bag (<span class="cart-count">0</span>)</a></li>
-      <li><a href="#" id="mobile-auth-trigger">👤 <span id="mobile-auth-text">Login / Register</span></a></li>
     </ul>
   </aside>
 
@@ -255,7 +246,7 @@
               <span class="brand-by" style="color: var(--color-blush-pink);">by Dhanika</span>
             </div>
           </a>
-          <p class="footer-tagline">“Flowers That Never Fade.”</p>
+          <p class="footer-tagline">“Flowers That Never Fade.” · <a href="admin.html" style="opacity: 0.6; font-size: 0.85em;">Admin</a></p>
           <p class="footer-about">
             Bespoke handmade pipe cleaner floral bouquets crafted with tenderness and precision. Celebrating everlasting love and cherished memories.
           </p>
@@ -293,7 +284,6 @@
             <li><a href="custom-order.html">Custom Orders</a></li>
             <li><a href="about.html">Care Instructions</a></li>
             <li><a href="contact.html">Maharashtra Shipping</a></li>
-            <li><a href="admin.html">Admin Login 🔐</a></li>
           </ul>
         </div>
 
@@ -311,23 +301,16 @@
       </div>
 
       <div class="footer-bottom">
-        <p>&copy; 2026 Fiona Florist by Dhanika. All rights reserved. “Flowers That Never Fade.”</p>
+        <p>&copy; 2027 Fiona Florist by Dhanika. All rights reserved. “Flowers That Never Fade.” · <a href="admin.html" style="opacity: 0.6; font-size: 0.85em;">Admin</a></p>
         <p>Direct WhatsApp Order Confirmation.</p>
-        <div class="footer-admin-wrap">
-          <a href="admin.html" class="footer-admin-btn" title="Admin Portal">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-            Admin Panel
-          </a>
-        </div>
       </div>
     </div>
   </footer>
 
   <!-- Scripts -->
   <script src="js/products.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/admin-render.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/auth.js"></script>
   <script src="js/checkout.js"></script>
 </body>
 </html>

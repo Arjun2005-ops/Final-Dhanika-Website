@@ -1,20 +1,68 @@
 /**
  * Fiona Florist by Dhanika - Shopping Cart Page Logic
  * Renders stored cart items, calculates subtotals & shipping, handles updates & deletions.
+ * Cart is tied to the logged-in user — guests cannot view or modify the cart.
  */
 
 document.addEventListener("DOMContentLoaded", () => {
-  const cartContainer = document.getElementById("cart-items-container");
-  const cartSummaryBox = document.getElementById("cart-summary-box");
-  const emptyCartState = document.getElementById("empty-cart-state");
-  const subtotalEl = document.getElementById("cart-subtotal");
-  const shippingEl = document.getElementById("cart-shipping");
-  const totalEl = document.getElementById("cart-total");
+  const cartContainer     = document.getElementById("cart-items-container");
+  const cartSummaryBox    = document.getElementById("cart-summary-box");
+  const emptyCartState    = document.getElementById("empty-cart-state");
+  const subtotalEl        = document.getElementById("cart-subtotal");
+  const shippingEl        = document.getElementById("cart-shipping");
+  const totalEl           = document.getElementById("cart-total");
   const cartTotalItemsCount = document.getElementById("cart-total-items-count");
-  const clearCartBtn = document.getElementById("clear-cart-btn");
-  const quickWaBtn = document.getElementById("quick-wa-cart-btn");
+  const clearCartBtn      = document.getElementById("clear-cart-btn");
+  const quickWaBtn        = document.getElementById("quick-wa-cart-btn");
 
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  // ── Guest Guard ────────────────────────────────────────────
+  // Inject a "login required" state if user is not logged in
+  function injectLoginRequiredState() {
+    if (!document.getElementById("cart-login-required")) {
+      const div = document.createElement("div");
+      div.id = "cart-login-required";
+      div.className = "cart-login-required";
+      div.innerHTML = `
+        <div class="cart-login-required-inner">
+          <div class="cart-login-icon">🛒</div>
+          <h3>Login to View Your Bag</h3>
+          <p>Your shopping bag is saved to your account.<br>Please login or create an account to add and view items.</p>
+          <div class="cart-login-btns">
+            <button class="btn btn-primary" onclick="openAuthModal('login')">Login</button>
+            <button class="btn btn-outline" onclick="openAuthModal('register')">Create Account</button>
+          </div>
+        </div>
+      `;
+      // Insert before cart container or at the top of main
+      const main = document.querySelector("main") || document.body;
+      main.insertBefore(div, main.firstChild);
+    }
+  }
+
+  // ── Cart Page Render ───────────────────────────────────────
   function renderCart() {
+    const loginState = document.getElementById("cart-login-required");
+
+    // If not logged in, show login wall
+    if (!getCartStorageKey()) {
+      if (cartContainer)    cartContainer.innerHTML = "";
+      if (cartSummaryBox)   cartSummaryBox.style.display  = "none";
+      if (emptyCartState)   emptyCartState.style.display  = "none";
+      if (cartTotalItemsCount) cartTotalItemsCount.textContent = "0 items";
+      injectLoginRequiredState();
+      if (loginState) loginState.style.display = "block";
+      return;
+    }
+
+    // Logged in — hide login wall if present
+    if (loginState) loginState.style.display = "none";
+
     const cart = getCart();
 
     if (cart.length === 0) {
@@ -28,24 +76,24 @@ document.addEventListener("DOMContentLoaded", () => {
     if (emptyCartState) emptyCartState.style.display = "none";
     if (cartSummaryBox) cartSummaryBox.style.display = "block";
 
-    let subtotal = 0;
+    let subtotal   = 0;
     let totalItems = 0;
 
     if (cartContainer) {
       cartContainer.innerHTML = cart.map((item, index) => {
         const itemSubtotal = item.unitPrice * item.quantity;
-        subtotal += itemSubtotal;
+        subtotal   += itemSubtotal;
         totalItems += item.quantity;
 
         return `
           <div class="cart-item-row" data-index="${index}">
             <div class="cart-item-thumb">
-              <img src="${item.image}" alt="${item.name}">
+              <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}">
             </div>
             
             <div class="cart-item-info">
-              <h4>${item.name}</h4>
-              <span class="cart-item-variant">${capitalize(item.variant)} Arrangement</span>
+              <h4>${escapeHtml(item.name)}</h4>
+              <span class="cart-item-variant">${escapeHtml(capitalize(item.variant))} Arrangement</span>
               <div class="cart-item-unit-price">₹${item.unitPrice} each</div>
             </div>
 
@@ -70,10 +118,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (subtotalEl) subtotalEl.textContent = `₹${subtotal}`;
-    if (totalEl) totalEl.textContent = `₹${subtotal}`;
+    if (totalEl)    totalEl.textContent    = `₹${subtotal}`;
 
     attachCartListeners();
   }
+
+  // Expose renderCart so auth.js can call it after login/logout
+  window.renderCartPage = renderCart;
 
   function attachCartListeners() {
     if (!cartContainer) return;
@@ -89,7 +140,6 @@ document.addEventListener("DOMContentLoaded", () => {
             saveCart(cart);
             renderCart();
           } else {
-            // Confirm removal
             if (confirm(`Remove "${cart[index].name}" from your bag?`)) {
               cart.splice(index, 1);
               saveCart(cart);
@@ -133,6 +183,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Clear Cart Button
   if (clearCartBtn) {
     clearCartBtn.addEventListener("click", () => {
+      if (!getCartStorageKey()) return;
       const cart = getCart();
       if (cart.length === 0) return;
       if (confirm("Are you sure you want to empty your shopping bag?")) {
@@ -143,38 +194,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Intercept Proceed to Checkout if not logged in
-  const proceedBtn = document.querySelector('a[href="checkout.html"]');
-  if (proceedBtn) {
-    proceedBtn.addEventListener("click", (e) => {
-      if (typeof isUserLoggedIn === "function" && !isUserLoggedIn()) {
-        e.preventDefault();
-        showToast("Please login before proceeding to checkout! 🌸", "error");
-        if (typeof openAuthModal === "function") {
-          openAuthModal("login", {
-            reason: "Please login to your account to proceed to checkout."
-          });
-        }
-      }
-    });
-  }
-
   // Quick Order from Cart via WhatsApp
   if (quickWaBtn) {
     quickWaBtn.addEventListener("click", () => {
+      if (!getCartStorageKey()) {
+        showToast("Please login to place an order.", "error");
+        return;
+      }
       const cart = getCart();
       if (cart.length === 0) {
         showToast("Your shopping bag is empty!", "error");
-        return;
-      }
-
-      if (typeof isUserLoggedIn === "function" && !isUserLoggedIn()) {
-        showToast("Please login before ordering flowers! 🌸", "error");
-        if (typeof openAuthModal === "function") {
-          openAuthModal("login", {
-            reason: "Please login to confirm your order via WhatsApp."
-          });
-        }
         return;
       }
 

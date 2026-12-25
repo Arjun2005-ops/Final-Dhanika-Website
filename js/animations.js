@@ -143,6 +143,7 @@
       { selector: ".hero-content",        cls: "ff-fade-left" },
       { selector: ".hero-image-container",cls: "ff-fade-right" },
       { selector: ".value-item",          cls: "ff-fade-up" },
+      { selector: ".testimonial-card",    cls: "ff-fade-up" },
     ];
 
     config.forEach(({ selector, cls }) => {
@@ -211,8 +212,9 @@
   // 5. FLOATING WHATSAPP BUBBLE BUTTON
   // =========================================================================
   function injectWhatsAppBubble() {
-    // Don't show on contact page (already has prominent WA button)
+    // Don't show on contact page or if main.js already injected .whatsapp-float
     if (window.location.pathname.includes("contact.html")) return;
+    if (document.querySelector(".whatsapp-float")) return;
 
     const btn = document.createElement("button");
     btn.className = "wa-float-btn";
@@ -294,9 +296,58 @@
   }
 
   // =========================================================================
-  // 9. INITIALIZE ALL
+  // 9. WELCOME INTRO SPLASH & AMBIENT PETALS
+  // =========================================================================
+  function spawnPetals(containerId, count) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const symbols = ["🌸", "🌷", "✿", "❀", "✨"];
+    for (let i = 0; i < count; i++) {
+      const petal = document.createElement("span");
+      petal.className = "floating-petal";
+      petal.textContent = symbols[i % symbols.length];
+      petal.style.left = `${Math.random() * 100}%`;
+      petal.style.fontSize = `${0.85 + Math.random() * 0.9}rem`;
+      petal.style.animationDuration = `${5 + Math.random() * 6}s`;
+      petal.style.animationDelay = `${Math.random() * 4}s`;
+      petal.style.opacity = `${0.35 + Math.random() * 0.45}`;
+      container.appendChild(petal);
+    }
+  }
+
+  function initWelcomeIntro() {
+    const intro = document.getElementById("fiona-welcome-intro");
+    spawnPetals("hero-ambient-petals", 14);
+    if (!intro) return;
+
+    spawnPetals("intro-petals", 18);
+    document.body.classList.add("intro-locked");
+
+    let dismissed = false;
+    function dismissIntro() {
+      if (dismissed) return;
+      dismissed = true;
+      intro.classList.add("is-leaving");
+      document.body.classList.remove("intro-locked");
+      setTimeout(() => {
+        intro.remove();
+      }, 750);
+    }
+
+    const enterBtn = document.getElementById("enter-boutique-btn");
+    if (enterBtn) {
+      enterBtn.addEventListener("click", dismissIntro);
+    }
+
+    // Auto-dismiss gracefully after progress bar finishes
+    setTimeout(dismissIntro, 2700);
+  }
+
+  // =========================================================================
+  // 10. INITIALIZE ALL
   // =========================================================================
   document.addEventListener("DOMContentLoaded", () => {
+    initWelcomeIntro();
     assignAnimations();
 
     // Small delay so DOM is fully painted before observing

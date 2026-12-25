@@ -1,1108 +1,744 @@
 /**
- * Fiona Florist by Dhanika - Authentication & User Management System
- * Features:
- * - User Registration with Name, Phone Number, City, Address, Strong Password.
- * - Password Strength Enforcement (Length, Uppercase, Lowercase, Number, Symbol).
- * - Login restricted to Phone Number only (Alphabets & special characters blocked).
- * - "Add to Bag" gatekeeper: Only logged-in users can add items to cart.
- * - User Profile view and seamless Logout.
- * - Automatic pre-fill of delivery details on Checkout page.
+ * Fiona Florist by Dhanika — Auth System
+ * Register & Login using Mobile Number + Password
+ * Data stored securely in localStorage (client-side)
  */
 
-const AUTH_CONFIG = {
-  USERS_KEY: "fiona_florist_users_v1",
-  CURRENT_USER_KEY: "fiona_florist_current_user_v1",
-  PENDING_CART_KEY: "fiona_florist_pending_cart_v1"
-};
+'use strict';
 
-// ==========================================================================
-// 1. DATA ACCESS & STORAGE HELPERS
-// ==========================================================================
+// ============================================================
+// STORAGE KEYS
+// ============================================================
+const AUTH_USERS_KEY   = 'fiona_auth_users_v1';
+const AUTH_SESSION_KEY = 'fiona_auth_session_v1';
 
-function getRegisteredUsers() {
-  try {
-    const data = localStorage.getItem(AUTH_CONFIG.USERS_KEY);
-    return data ? JSON.parse(data) : [];
-  } catch (err) {
-    console.error("Error loading users from localStorage:", err);
-    return [];
-  }
+// ============================================================
+// STORAGE HELPERS
+// ============================================================
+function getAllUsers() {
+  try { return JSON.parse(localStorage.getItem(AUTH_USERS_KEY)) || {}; }
+  catch { return {}; }
 }
 
-function saveRegisteredUsers(users) {
-  try {
-    localStorage.setItem(AUTH_CONFIG.USERS_KEY, JSON.stringify(users));
-  } catch (err) {
-    console.error("Error saving users to localStorage:", err);
-  }
+function saveAllUsers(users) {
+  localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+}
+
+function getSession() {
+  try { return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY)); }
+  catch { return null; }
+}
+
+function saveSession(mobile) {
+  localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ mobile, loggedAt: Date.now() }));
+}
+
+function clearSession() {
+  localStorage.removeItem(AUTH_SESSION_KEY);
+}
+
+function isLoggedIn() {
+  return !!getSession();
 }
 
 function getCurrentUser() {
-  try {
-    const data = localStorage.getItem(AUTH_CONFIG.CURRENT_USER_KEY);
-    return data ? JSON.parse(data) : null;
-  } catch (err) {
-    console.error("Error loading current user from localStorage:", err);
-    return null;
-  }
+  const session = getSession();
+  if (!session) return null;
+  const users = getAllUsers();
+  return users[session.mobile] || null;
 }
 
-function setCurrentUser(user) {
-  try {
-    if (user) {
-      localStorage.setItem(AUTH_CONFIG.CURRENT_USER_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(AUTH_CONFIG.CURRENT_USER_KEY);
+// ============================================================
+// SIMPLE PASSWORD HASH (SHA-256 via Web Crypto)
+// ============================================================
+async function hashPassword(password) {
+  const encoder = new TextEncoder();
+  const data    = encoder.encode(password + 'fiona_florist_salt_2024');
+  const hashBuf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(hashBuf))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+// ============================================================
+// MODAL STATE
+// ============================================================
+let authMode = 'login'; // 'login' | 'register'
+
+// ============================================================
+// MODAL OPEN / CLOSE
+// ============================================================
+function openAuthModal(mode = 'login') {
+  authMode = mode;
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+
+  clearAuthErrors();
+  clearAuthFields();
+  showAuthView(mode);
+
+  modal.classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  // Focus first input after animation
+  setTimeout(() => {
+    const firstInput = modal.querySelector('.auth-view.active input');
+    if (firstInput) firstInput.focus();
+  }, 150);
+}
+
+function closeAuthModal() {
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function clearAuthErrors() {
+  document.querySelectorAll('.auth-error').forEach(el => el.textContent = '');
+}
+
+function clearAuthFields() {
+  document.querySelectorAll('#auth-modal input').forEach(el => el.value = '');
+}
+
+function showAuthView(mode) {
+  document.querySelectorAll('.auth-view').forEach(el => el.classList.remove('active'));
+  const view = document.getElementById(`auth-view-${mode}`);
+  if (view) view.classList.add('active');
+
+  document.getElementById('tab-login').classList.toggle('active', mode === 'login');
+  document.getElementById('tab-register').classList.toggle('active', mode === 'register');
+}
+
+// ============================================================
+// VALIDATION HELPERS
+// ============================================================
+function setError(id, msg) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = msg;
+}
+
+function validateMobile(mobile) {
+  return /^[6-9]\d{9}$/.test(mobile);
+}
+
+function validatePassword(password) {
+  return password.length >= 6;
+}
+
+// ============================================================
+// ADMIN AUTH VERIFICATION (SHA-256 HASH VERIFICATION)
+// Stored as secure one-way cryptographic hashes.
+// ============================================================
+const ADMIN_ID_HASHES = [
+  "a8f93958a5dcee340ce59b465df4087d94e30b033a21f31d28c08c8296513f99", // Admin Number Hash
+  "71948b926f0b62d460c82a515c1ccd547f46152f45363c82262da39d89e758e9"  // Admin ID Hash
+];
+const ADMIN_PWD_HASH = "f08a723d52b6dc68c1aabd9a973065cc2de0f5bd8ec467ceb254368b330c46a5"; // Admin Password Hash
+
+async function verifyAdminAuth(identifier, password) {
+  const cleanId = String(identifier || "").trim().toLowerCase();
+  const cleanPwd = String(password || "");
+  if (!cleanId || !cleanPwd) return false;
+
+  const enc = new TextEncoder();
+  const [idBuf, pwdBuf] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(cleanId)),
+    crypto.subtle.digest("SHA-256", enc.encode(cleanPwd))
+  ]);
+
+  const idHash = Array.from(new Uint8Array(idBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  const pwdHash = Array.from(new Uint8Array(pwdBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+
+  return ADMIN_ID_HASHES.includes(idHash) && pwdHash === ADMIN_PWD_HASH;
+}
+
+// ============================================================
+// LOGIN
+// ============================================================
+async function handleLogin() {
+  clearAuthErrors();
+
+  const idInput    = document.getElementById('login-mobile').value.trim();
+  const password   = document.getElementById('login-password').value;
+
+  if (!idInput) {
+    setError('login-mobile-error', 'Please enter your mobile number or ID.');
+    return;
+  }
+  if (!password) {
+    setError('login-password-error', 'Please enter your password.');
+    return;
+  }
+
+  // 1. Check Admin Credentials first
+  const isAdmin = await verifyAdminAuth(idInput, password);
+  if (isAdmin) {
+    setLoginLoading(true);
+    await new Promise(r => setTimeout(r, 350));
+    const adminMobile = idInput.replace(/\D/g, '') || "store_admin";
+    localStorage.setItem('fiona_admin_active', 'true');
+    saveSession(adminMobile);
+
+    const users = getAllUsers();
+    users[adminMobile] = {
+      mobile: adminMobile,
+      name: "Dhanika",
+      city: "Maharashtra",
+      address: "Fiona Florist Studio",
+      isAdmin: true,
+      createdAt: users[adminMobile]?.createdAt || new Date().toISOString()
+    };
+    saveAllUsers(users);
+
+    closeAuthModal();
+    updateAuthNavUI();
+    setLoginLoading(false);
+    if (typeof updateCartBadges === 'function') updateCartBadges();
+    if (typeof showToast === 'function') {
+      showToast("Welcome back, Admin Dhanika! 👑 Access the Admin Dashboard from your profile.", "success");
     }
-    updateAuthUI();
-  } catch (err) {
-    console.error("Error setting current user:", err);
+    return;
+  }
+
+  // 2. Regular User Login
+  const mobileRaw = idInput.replace(/\D/g, '');
+  if (!validateMobile(mobileRaw)) {
+    setError('login-mobile-error', 'Enter a valid 10-digit Indian mobile number.');
+    return;
+  }
+
+  const users = getAllUsers();
+  const user  = users[mobileRaw];
+
+  if (!user) {
+    setError('login-mobile-error', 'No account found with this mobile number. Please register.');
+    return;
+  }
+
+  const hashed = await hashPassword(password);
+  if (hashed !== user.passwordHash) {
+    setError('login-password-error', 'Incorrect password. Please try again.');
+    return;
+  }
+
+  // Show loading
+  setLoginLoading(true);
+  await new Promise(r => setTimeout(r, 400)); // brief UX delay
+
+  saveSession(mobileRaw);
+  closeAuthModal();
+  updateAuthNavUI();
+  setLoginLoading(false);
+
+  // Refresh cart badge to show this user's items
+  if (typeof updateCartBadges === 'function') updateCartBadges();
+
+  if (typeof showToast === 'function') {
+    showToast(`Welcome back, ${user.name}! 🌸`);
   }
 }
 
-function isUserLoggedIn() {
-  return getCurrentUser() !== null;
+function setLoginLoading(on) {
+  const btn = document.getElementById('login-submit-btn');
+  if (!btn) return;
+  btn.disabled   = on;
+  btn.textContent = on ? 'Logging in…' : 'Login →';
 }
 
-function safeToast(msg, type = "success") {
-  if (typeof showToast === "function") {
-    showToast(msg, type);
-  } else if (typeof window !== "undefined" && typeof window.alert === "function") {
-    window.alert(msg);
-  } else {
-    console.log(`[Toast ${type}] ${msg}`);
+// ============================================================
+// REGISTER
+// ============================================================
+async function handleRegister() {
+  clearAuthErrors();
+
+  const name       = document.getElementById('reg-name').value.trim();
+  const mobileRaw  = document.getElementById('reg-mobile').value.replace(/\D/g, '').trim();
+  const city       = document.getElementById('reg-city').value.trim();
+  const address    = document.getElementById('reg-address').value.trim();
+  const password   = document.getElementById('reg-password').value;
+  const confirmPwd = document.getElementById('reg-confirm-password').value;
+
+  let valid = true;
+
+  if (name.length < 2) {
+    setError('reg-name-error', 'Please enter your full name (at least 2 characters).');
+    valid = false;
   }
-}
+  if (!validateMobile(mobileRaw)) {
+    setError('reg-mobile-error', 'Enter a valid 10-digit Indian mobile number (starts with 6-9).');
+    valid = false;
+  }
+  if (city.length < 2) {
+    setError('reg-city-error', 'Please enter your city.');
+    valid = false;
+  }
+  if (address.length < 5) {
+    setError('reg-address-error', 'Please enter your delivery address (at least 5 characters).');
+    valid = false;
+  }
+  if (!validatePassword(password)) {
+    setError('reg-password-error', 'Password must be at least 6 characters.');
+    valid = false;
+  }
+  if (password !== confirmPwd) {
+    setError('reg-confirm-password-error', 'Passwords do not match.');
+    valid = false;
+  }
+  if (!valid) return;
 
-function logoutUser() {
-  const user = getCurrentUser();
-  const userName = user ? user.name : "User";
-  setCurrentUser(null);
-  safeToast(`You have been logged out. See you soon, ${userName}! 🌸`, "info");
-  closeProfileModal();
-  updateAuthUI();
-}
-
-// ==========================================================================
-// 2. PASSWORD STRENGTH VALIDATOR
-// ==========================================================================
-
-/**
- * Validates whether a password is strong according to security standards:
- * - At least 8 characters
- * - At least 1 uppercase letter (A-Z)
- * - At least 1 lowercase letter (a-z)
- * - At least 1 number (0-9)
- * - At least 1 special character (!@#$%^&*...)
- */
-function evaluatePasswordStrength(password) {
-  const pwd = password || "";
-  const hasLength = pwd.length >= 8;
-  const hasUpper = /[A-Z]/.test(pwd);
-  const hasLower = /[a-z]/.test(pwd);
-  const hasNumber = /[0-9]/.test(pwd);
-  const hasSpecial = /[^A-Za-z0-9]/.test(pwd);
-
-  const checks = [hasLength, hasUpper, hasLower, hasNumber, hasSpecial];
-  const passedCount = checks.filter(Boolean).length;
-  const isStrong = passedCount === 5;
-
-  let label = "Very Weak";
-  let color = "#e53e3e";
-  let percent = 15;
-
-  if (passedCount === 2) {
-    label = "Weak";
-    color = "#dd6b20";
-    percent = 35;
-  } else if (passedCount === 3) {
-    label = "Fair";
-    color = "#d69e2e";
-    percent = 55;
-  } else if (passedCount === 4) {
-    label = "Good";
-    color = "#3182ce";
-    percent = 80;
-  } else if (passedCount === 5) {
-    label = "Strong Password 🌸";
-    color = "#38a169";
-    percent = 100;
+  const users = getAllUsers();
+  if (users[mobileRaw]) {
+    setError('reg-mobile-error', 'This mobile number is already registered. Please log in.');
+    return;
   }
 
-  return {
-    pwd,
-    hasLength,
-    hasUpper,
-    hasLower,
-    hasNumber,
-    hasSpecial,
-    passedCount,
-    isStrong,
-    label,
-    color,
-    percent
+  // Show loading
+  setRegisterLoading(true);
+
+  const hashed = await hashPassword(password);
+
+  users[mobileRaw] = {
+    mobile:       mobileRaw,
+    name:         name,
+    city:         city,
+    address:      address,
+    passwordHash: hashed,
+    createdAt:    new Date().toISOString()
   };
+
+  saveAllUsers(users);
+  await new Promise(r => setTimeout(r, 400));
+
+  saveSession(mobileRaw);
+  closeAuthModal();
+  updateAuthNavUI();
+  setRegisterLoading(false);
+
+  // Refresh cart badge (new user starts with an empty cart)
+  if (typeof updateCartBadges === 'function') updateCartBadges();
+
+  if (typeof showToast === 'function') {
+    showToast(`Account created! Welcome, ${name}! 🌸`);
+  }
 }
 
-// ==========================================================================
-// 3. AUTH MODAL DOM INJECTION
-// ==========================================================================
+function setRegisterLoading(on) {
+  const btn = document.getElementById('register-submit-btn');
+  if (!btn) return;
+  btn.disabled    = on;
+  btn.textContent = on ? 'Creating Account…' : 'Create Account 🌸';
+}
 
-function ensureAuthModalsInDOM() {
-  if (document.getElementById("fiona-auth-modal")) return;
+// ============================================================
+// LOGOUT
+// ============================================================
+function logout() {
+  localStorage.removeItem('fiona_admin_active');
+  clearSession();
+  updateAuthNavUI();
+  closeUserDropdown();
 
-  const modalMarkup = `
-    <!-- Fiona Auth Modal (Login / Register) -->
-    <div id="fiona-auth-modal" class="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-      <div class="auth-modal-card">
-        <button type="button" class="auth-close-btn" id="auth-close-btn" aria-label="Close dialog">&times;</button>
-        
-        <div class="auth-modal-header">
-          <div class="auth-brand-badge">🌸 Fiona Florist by Dhanika</div>
-          <h2 id="auth-modal-title" class="auth-title">Welcome to Our Flower Studio</h2>
-          <p class="auth-subtitle" id="auth-modal-subtitle">Login or register to add flowers to your bag & order handmade creations.</p>
+  // Reset cart badge to 0 — logged out users have no cart
+  if (typeof updateCartBadges === 'function') updateCartBadges();
+
+  // If on the cart page, redirect to home (they can't see their cart logged out)
+  if (window.location.pathname.includes('cart.html')) {
+    if (typeof showToast === 'function') showToast('Logged out. Please login to view your bag. 🌷');
+    setTimeout(() => { window.location.href = 'index.html'; }, 1500);
+  } else {
+    if (typeof showToast === 'function') showToast('Logged out successfully. See you soon! 🌷');
+  }
+}
+
+// ============================================================
+// TOGGLE PASSWORD VISIBILITY
+// ============================================================
+function togglePasswordVisibility(inputId, btnEl) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btnEl.innerHTML = eyeOffIcon();
+    btnEl.setAttribute('aria-label', 'Hide password');
+  } else {
+    input.type = 'password';
+    btnEl.innerHTML = eyeIcon();
+    btnEl.setAttribute('aria-label', 'Show password');
+  }
+}
+
+function eyeIcon() {
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+}
+
+function eyeOffIcon() {
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+}
+
+// ============================================================
+// USER DROPDOWN
+// ============================================================
+function toggleUserDropdown() {
+  const dd = document.getElementById('user-dropdown');
+  if (!dd) return;
+  const isOpen = dd.classList.contains('open');
+  closeUserDropdown();
+  if (!isOpen) {
+    const user   = getCurrentUser();
+    const isAdmin = localStorage.getItem('fiona_admin_active') === 'true' || Boolean(user && user.isAdmin);
+    const nameEl = document.getElementById('dropdown-user-name');
+    const mobEl  = document.getElementById('dropdown-user-mobile');
+    const cityEl = document.getElementById('dropdown-user-city');
+    if (nameEl && user) nameEl.textContent = user.name + (isAdmin ? " (Admin 👑)" : "");
+    if (mobEl  && user) mobEl.textContent  = '+91 ' + user.mobile.replace(/(\d{5})(\d{5})/, '$1 $2');
+    if (cityEl && user) cityEl.textContent = user.city || '';
+
+    // Manage Admin Dashboard button in dropdown
+    let adminBtn = dd.querySelector('.dropdown-admin-link');
+    if (isAdmin) {
+      if (!adminBtn) {
+        adminBtn = document.createElement('a');
+        adminBtn.className = 'user-dropdown-item dropdown-admin-link';
+        adminBtn.href = 'admin.html';
+        adminBtn.style.cssText = 'color:var(--color-burgundy); font-weight:700; background:var(--color-blush-pink-light); border-radius:var(--radius-sm); margin:6px 8px; text-decoration:none; display:flex; align-items:center; gap:0.5rem;';
+        adminBtn.innerHTML = `⚙️ Admin Dashboard &rarr;`;
+        const divider = dd.querySelector('.user-dropdown-divider');
+        dd.insertBefore(adminBtn, divider);
+      }
+      adminBtn.style.display = 'flex';
+    } else if (adminBtn) {
+      adminBtn.style.display = 'none';
+    }
+
+    dd.classList.add('open');
+  }
+}
+
+function closeUserDropdown() {
+  document.querySelectorAll('#user-dropdown').forEach(dd => dd.classList.remove('open'));
+}
+
+// ============================================================
+// UPDATE NAV UI BASED ON AUTH STATE
+// ============================================================
+function updateAuthNavUI() {
+  const loggedIn = isLoggedIn();
+  const user     = getCurrentUser();
+  const isAdmin  = localStorage.getItem('fiona_admin_active') === 'true' || Boolean(user && user.isAdmin);
+
+  // Guest button
+  document.querySelectorAll('.auth-btn-guest').forEach(el => {
+    el.style.display = loggedIn ? 'none' : '';
+  });
+
+  // User avatar wrapper
+  document.querySelectorAll('.auth-user-wrap').forEach(wrap => {
+    wrap.style.display = loggedIn ? '' : 'none';
+  });
+
+  // Avatar initials
+  document.querySelectorAll('.auth-btn-user').forEach(el => {
+    if (loggedIn && user) {
+      const avatar = el.querySelector('.user-avatar-initials');
+      if (avatar) {
+        avatar.textContent = isAdmin ? "👑" : user.name.charAt(0).toUpperCase();
+        if (isAdmin) {
+          avatar.style.background = "linear-gradient(135deg, #d4af37, #8f173c)";
+          avatar.title = "Store Admin";
+        } else {
+          avatar.style.background = "";
+          avatar.title = "My Account";
+        }
+      }
+    }
+  });
+
+  // Mobile nav auth section
+  const mobileAuthLink = document.getElementById('mobile-nav-auth-link');
+  if (mobileAuthLink) {
+    if (loggedIn && user) {
+      mobileAuthLink.innerHTML = `
+        <span class="mobile-user-info">Hi, ${user.name.split(' ')[0]} ${isAdmin ? '👑' : '👋'}</span>
+        ${isAdmin ? '<div style="margin-top:0.4rem;"><a href="admin.html" style="color:var(--color-burgundy); font-weight:700;">⚙️ Admin Dashboard &rarr;</a></div>' : ''}
+      `;
+    } else {
+      mobileAuthLink.innerHTML = `<a href="#" onclick="openAuthModal('login');return false;">Login / Register</a>`;
+    }
+  }
+}
+
+// ============================================================
+// DOM READY
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  injectAuthModal();
+  injectNavAuthButton();
+  updateAuthNavUI();
+  setupAuthEventListeners();
+});
+
+// ============================================================
+// INJECT AUTH MODAL HTML
+// ============================================================
+function injectAuthModal() {
+  if (document.getElementById('auth-modal')) return;
+
+  const modal = document.createElement('div');
+  modal.id = 'auth-modal';
+  modal.className = 'auth-modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.setAttribute('aria-labelledby', 'auth-modal-title');
+
+  modal.innerHTML = `
+    <div class="auth-modal-backdrop" id="auth-modal-backdrop"></div>
+    <div class="auth-modal-box">
+
+      <!-- Header -->
+      <div class="auth-modal-header">
+        <div class="auth-logo-mini">
+          <img src="assets/logo/logo.jpeg" alt="Fiona Florist" onerror="this.style.display='none'">
+          <span>Fiona Florist</span>
         </div>
-
-        <!-- Auth Tabs -->
-        <div class="auth-tabs" role="tablist">
-          <button type="button" class="auth-tab-btn active" id="tab-btn-login" role="tab" aria-selected="true" data-tab="login">
-            Login
-          </button>
-          <button type="button" class="auth-tab-btn" id="tab-btn-register" role="tab" aria-selected="false" data-tab="register">
-            Register (New User)
-          </button>
-        </div>
-
-        <!-- Alert Banner inside modal -->
-        <div id="auth-alert-box" class="auth-alert-box" style="display: none;"></div>
-
-        <!-- LOGIN PANEL -->
-        <div class="auth-tab-panel active" id="auth-panel-login">
-          <form id="fiona-login-form" novalidate>
-            <div class="auth-form-group">
-              <label for="login-phone" class="auth-label">
-                Mobile Number <span class="auth-req">*</span>
-                <span class="auth-hint-inline">(Numbers only, no alphabets)</span>
-              </label>
-              <div class="auth-input-wrapper">
-                <span class="auth-input-icon">📱</span>
-                <input 
-                  type="tel" 
-                  id="login-phone" 
-                  name="phone"
-                  class="auth-input numbers-only-input" 
-                  placeholder="Enter 10-digit mobile number" 
-                  maxlength="10" 
-                  inputmode="numeric"
-                  autocomplete="tel"
-                  required
-                >
-              </div>
-              <div class="auth-field-error" id="login-phone-error"></div>
-            </div>
-
-            <div class="auth-form-group">
-              <label for="login-password" class="auth-label">Password <span class="auth-req">*</span></label>
-              <div class="auth-input-wrapper">
-                <span class="auth-input-icon">🔒</span>
-                <input 
-                  type="password" 
-                  id="login-password" 
-                  name="password"
-                  class="auth-input" 
-                  placeholder="Enter your password" 
-                  autocomplete="current-password"
-                  required
-                >
-                <button type="button" class="auth-pwd-toggle" data-target="login-password" aria-label="Toggle password visibility">👁️</button>
-              </div>
-              <div class="auth-field-error" id="login-password-error"></div>
-            </div>
-
-            <div class="auth-actions-row">
-              <button type="submit" class="btn auth-submit-btn" id="btn-submit-login">
-                <span>Login & Continue</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-              </button>
-            </div>
-
-            <div class="auth-switch-text">
-              Don't have an account yet? 
-              <button type="button" class="auth-switch-link" id="switch-to-register">Create an account here</button>
-            </div>
-          </form>
-        </div>
-
-        <!-- REGISTER PANEL -->
-        <div class="auth-tab-panel" id="auth-panel-register">
-          <form id="fiona-register-form" novalidate>
-            <div class="auth-form-row">
-              <div class="auth-form-group">
-                <label for="reg-name" class="auth-label">Full Name <span class="auth-req">*</span></label>
-                <div class="auth-input-wrapper">
-                  <span class="auth-input-icon">👤</span>
-                  <input 
-                    type="text" 
-                    id="reg-name" 
-                    name="name" 
-                    class="auth-input" 
-                    placeholder="Your Full Name" 
-                    autocomplete="name"
-                    required
-                  >
-                </div>
-                <div class="auth-field-error" id="reg-name-error"></div>
-              </div>
-
-              <div class="auth-form-group">
-                <label for="reg-phone" class="auth-label">
-                  Mobile Number <span class="auth-req">*</span>
-                  <span class="auth-hint-inline">(Numbers only)</span>
-                </label>
-                <div class="auth-input-wrapper">
-                  <span class="auth-input-icon">📱</span>
-                  <input 
-                    type="tel" 
-                    id="reg-phone" 
-                    name="phone" 
-                    class="auth-input numbers-only-input" 
-                    placeholder="10-digit mobile number" 
-                    maxlength="10" 
-                    inputmode="numeric"
-                    autocomplete="tel"
-                    required
-                  >
-                </div>
-                <div class="auth-field-error" id="reg-phone-error"></div>
-              </div>
-            </div>
-
-            <div class="auth-form-group">
-              <label for="reg-city" class="auth-label">City / Town <span class="auth-req">*</span></label>
-              <div class="auth-input-wrapper">
-                <span class="auth-input-icon">📍</span>
-                <input 
-                  type="text" 
-                  id="reg-city" 
-                  name="city" 
-                  class="auth-input" 
-                  placeholder="e.g. Pune, Mumbai, Nashik, Nagpur" 
-                  autocomplete="address-level2"
-                  required
-                >
-              </div>
-              <div class="auth-field-error" id="reg-city-error"></div>
-            </div>
-
-            <div class="auth-form-group">
-              <label for="reg-address" class="auth-label">Delivery Address <span class="auth-req">*</span></label>
-              <div class="auth-input-wrapper">
-                <span class="auth-input-icon" style="top: 14px;">🏠</span>
-                <textarea 
-                  id="reg-address" 
-                  name="address" 
-                  class="auth-input auth-textarea" 
-                  placeholder="House/Flat No., Building Name, Street & Landmark" 
-                  rows="2"
-                  autocomplete="street-address"
-                  required
-                ></textarea>
-              </div>
-              <div class="auth-field-error" id="reg-address-error"></div>
-            </div>
-
-            <div class="auth-form-row">
-              <div class="auth-form-group">
-                <label for="reg-password" class="auth-label">
-                  Set Strong Password <span class="auth-req">*</span>
-                </label>
-                <div class="auth-input-wrapper">
-                  <span class="auth-input-icon">🔐</span>
-                  <input 
-                    type="password" 
-                    id="reg-password" 
-                    name="password" 
-                    class="auth-input" 
-                    placeholder="Create a strong password" 
-                    autocomplete="new-password"
-                    required
-                  >
-                  <button type="button" class="auth-pwd-toggle" data-target="reg-password" aria-label="Toggle password visibility">👁️</button>
-                </div>
-                <div class="auth-field-error" id="reg-password-error"></div>
-              </div>
-
-              <div class="auth-form-group">
-                <label for="reg-confirm-password" class="auth-label">
-                  Confirm Password <span class="auth-req">*</span>
-                </label>
-                <div class="auth-input-wrapper">
-                  <span class="auth-input-icon">🔒</span>
-                  <input 
-                    type="password" 
-                    id="reg-confirm-password" 
-                    name="confirmPassword" 
-                    class="auth-input" 
-                    placeholder="Repeat password" 
-                    autocomplete="new-password"
-                    required
-                  >
-                  <button type="button" class="auth-pwd-toggle" data-target="reg-confirm-password" aria-label="Toggle password visibility">👁️</button>
-                </div>
-                <div class="auth-field-error" id="reg-confirm-password-error"></div>
-              </div>
-            </div>
-
-            <!-- Live Password Strength Meter & Checklist -->
-            <div class="pwd-meter-box" id="pwd-meter-box">
-              <div class="pwd-meter-header">
-                <span class="pwd-meter-title">Password Security:</span>
-                <span class="pwd-meter-badge" id="pwd-meter-badge">Enter password</span>
-              </div>
-              <div class="pwd-meter-bar-bg">
-                <div class="pwd-meter-bar-fill" id="pwd-meter-bar-fill" style="width: 0%;"></div>
-              </div>
-              <div class="pwd-criteria-grid">
-                <span class="pwd-rule" id="rule-len">○ At least 8 characters</span>
-                <span class="pwd-rule" id="rule-upper">○ 1 Uppercase (A-Z)</span>
-                <span class="pwd-rule" id="rule-lower">○ 1 Lowercase (a-z)</span>
-                <span class="pwd-rule" id="rule-num">○ 1 Number (0-9)</span>
-                <span class="pwd-rule" id="rule-special">○ 1 Special symbol (!@#$)</span>
-              </div>
-            </div>
-
-            <div class="auth-actions-row">
-              <button type="submit" class="btn auth-submit-btn" id="btn-submit-register">
-                <span>Complete Registration & Login</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
-              </button>
-            </div>
-
-            <div class="auth-switch-text">
-              Already have an account? 
-              <button type="button" class="auth-switch-link" id="switch-to-login">Log in here</button>
-            </div>
-          </form>
-        </div>
+        <button class="auth-close-btn" id="auth-close-btn" aria-label="Close login form">&times;</button>
       </div>
+
+      <!-- Tabs -->
+      <div class="auth-tabs" role="tablist">
+        <button class="auth-tab active" id="tab-login"    role="tab" aria-selected="true"  onclick="showAuthView('login');authMode='login';">Login</button>
+        <button class="auth-tab"        id="tab-register" role="tab" aria-selected="false" onclick="showAuthView('register');authMode='register';">Register</button>
+      </div>
+
+      <!-- ======== LOGIN VIEW ======== -->
+      <div class="auth-view active" id="auth-view-login">
+        <h2 class="auth-modal-title">Welcome Back 🌷</h2>
+        <p class="auth-modal-subtitle">Login with your mobile number &amp; password</p>
+
+        <!-- Mobile -->
+        <div class="auth-field">
+          <label class="auth-label" for="login-mobile">Mobile Number / Admin ID</label>
+          <div class="auth-phone-input-wrap">
+            <span class="auth-phone-prefix">🇮🇳 +91</span>
+            <input type="text" id="login-mobile" class="auth-input"
+              placeholder="Mobile number or admin ID" maxlength="30" autocomplete="username">
+          </div>
+          <span class="auth-error" id="login-mobile-error"></span>
+        </div>
+
+        <!-- Password -->
+        <div class="auth-field">
+          <label class="auth-label" for="login-password">Password</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="login-password" class="auth-input"
+              placeholder="Enter your password" maxlength="64" autocomplete="current-password">
+            <button type="button" class="auth-eye-btn" aria-label="Show password"
+              onclick="togglePasswordVisibility('login-password', this)">
+              ${eyeIcon()}
+            </button>
+          </div>
+          <span class="auth-error" id="login-password-error"></span>
+        </div>
+
+        <button class="auth-submit-btn" id="login-submit-btn" onclick="handleLogin()">
+          Login &rarr;
+        </button>
+
+        <p class="auth-switch-text">
+          Don't have an account?
+          <button class="auth-link-btn" onclick="showAuthView('register');authMode='register';">Create one here</button>
+        </p>
+      </div>
+
+      <!-- ======== REGISTER VIEW ======== -->
+      <div class="auth-view" id="auth-view-register">
+        <h2 class="auth-modal-title">Create Account 🌸</h2>
+        <p class="auth-modal-subtitle">Join Fiona Florist — it only takes a minute</p>
+
+        <!-- Name -->
+        <div class="auth-field">
+          <label class="auth-label" for="reg-name">Full Name <span class="auth-required">*</span></label>
+          <input type="text" id="reg-name" class="auth-input"
+            placeholder="e.g. Priya Sharma" maxlength="60" autocomplete="name">
+          <span class="auth-error" id="reg-name-error"></span>
+        </div>
+
+        <!-- Mobile -->
+        <div class="auth-field">
+          <label class="auth-label" for="reg-mobile">Mobile Number <span class="auth-required">*</span></label>
+          <div class="auth-phone-input-wrap">
+            <span class="auth-phone-prefix">🇮🇳 +91</span>
+            <input type="tel" id="reg-mobile" class="auth-input"
+              placeholder="98765 43210" maxlength="10" inputmode="numeric" autocomplete="tel">
+          </div>
+          <span class="auth-error" id="reg-mobile-error"></span>
+        </div>
+
+        <!-- City -->
+        <div class="auth-field">
+          <label class="auth-label" for="reg-city">City <span class="auth-required">*</span></label>
+          <input type="text" id="reg-city" class="auth-input"
+            placeholder="e.g. Pune, Mumbai, Nashik" maxlength="50" autocomplete="address-level2">
+          <span class="auth-error" id="reg-city-error"></span>
+        </div>
+
+        <!-- Address -->
+        <div class="auth-field">
+          <label class="auth-label" for="reg-address">Delivery Address <span class="auth-required">*</span></label>
+          <textarea id="reg-address" class="auth-input auth-textarea"
+            placeholder="House/Flat No., Street, Area, PIN code…"
+            rows="2" maxlength="200" autocomplete="street-address"></textarea>
+          <span class="auth-error" id="reg-address-error"></span>
+        </div>
+
+        <!-- Password row -->
+        <div class="auth-field-row">
+          <div class="auth-field">
+            <label class="auth-label" for="reg-password">Password <span class="auth-required">*</span></label>
+            <div class="auth-password-wrap">
+              <input type="password" id="reg-password" class="auth-input"
+                placeholder="Min. 6 characters" maxlength="64" autocomplete="new-password">
+              <button type="button" class="auth-eye-btn" aria-label="Show password"
+                onclick="togglePasswordVisibility('reg-password', this)">
+                ${eyeIcon()}
+              </button>
+            </div>
+            <span class="auth-error" id="reg-password-error"></span>
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="reg-confirm-password">Confirm Password <span class="auth-required">*</span></label>
+            <div class="auth-password-wrap">
+              <input type="password" id="reg-confirm-password" class="auth-input"
+                placeholder="Repeat password" maxlength="64" autocomplete="new-password">
+              <button type="button" class="auth-eye-btn" aria-label="Show password"
+                onclick="togglePasswordVisibility('reg-confirm-password', this)">
+                ${eyeIcon()}
+              </button>
+            </div>
+            <span class="auth-error" id="reg-confirm-password-error"></span>
+          </div>
+        </div>
+
+        <button class="auth-submit-btn" id="register-submit-btn" onclick="handleRegister()">
+          Create Account 🌸
+        </button>
+
+        <p class="auth-switch-text">
+          Already have an account?
+          <button class="auth-link-btn" onclick="showAuthView('login');authMode='login';">Login here</button>
+        </p>
+      </div>
+
+      <p class="auth-privacy">
+        🔒 Your information is stored safely on your device only.
+      </p>
     </div>
+  `;
 
-    <!-- Fiona User Profile Modal -->
-    <div id="fiona-profile-modal" class="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
-      <div class="auth-modal-card profile-card">
-        <button type="button" class="auth-close-btn" id="profile-close-btn" aria-label="Close profile dialog">&times;</button>
-        
-        <div class="profile-header">
-          <div class="profile-avatar" id="profile-avatar-initials">🌸</div>
-          <h2 id="profile-modal-title" class="profile-name"><span id="profile-user-name">User Name</span></h2>
-          <span class="profile-status-pill">🌸 Verified Customer</span>
+  document.body.appendChild(modal);
+}
+
+// ============================================================
+// INJECT USER ICON INTO NAVBAR
+// ============================================================
+function injectNavAuthButton() {
+  const navActions = document.querySelector('.nav-actions');
+  if (!navActions || navActions.querySelector('.auth-nav-wrap')) return;
+
+  const hamburger = navActions.querySelector('.hamburger-btn');
+
+  const wrap = document.createElement('div');
+  wrap.className = 'auth-nav-wrap';
+  wrap.innerHTML = `
+    <!-- Guest icon -->
+    <button class="icon-btn auth-btn-guest" aria-label="Login or Register"
+      title="Login / Register" onclick="openAuthModal('login')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+    </button>
+
+    <!-- Logged-in user avatar -->
+    <div class="auth-user-wrap" style="display:none; position:relative;">
+      <button class="icon-btn auth-btn-user" aria-label="My Account"
+        title="My Account" onclick="toggleUserDropdown()">
+        <span class="user-avatar-initials">U</span>
+      </button>
+
+      <div class="user-dropdown" id="user-dropdown">
+        <div class="user-dropdown-info">
+          <div class="user-dropdown-name"   id="dropdown-user-name">User</div>
+          <div class="user-dropdown-mobile" id="dropdown-user-mobile">+91 XXXXX XXXXX</div>
+          <div class="user-dropdown-city"   id="dropdown-user-city"></div>
         </div>
-
-        <div class="profile-details-list">
-          <div class="profile-detail-item">
-            <span class="profile-detail-label">📱 Registered Mobile:</span>
-            <span class="profile-detail-val" id="profile-user-phone">+91 00000 00000</span>
-          </div>
-          <div class="profile-detail-item">
-            <span class="profile-detail-label">📍 City:</span>
-            <span class="profile-detail-val" id="profile-user-city">Maharashtra</span>
-          </div>
-          <div class="profile-detail-item">
-            <span class="profile-detail-label">🏠 Delivery Address:</span>
-            <span class="profile-detail-val" id="profile-user-address">Complete Address</span>
-          </div>
-        </div>
-
-        <div class="profile-actions">
-          <a href="shop.html" class="btn btn-primary" style="flex: 1; text-align: center;">Explore Shop</a>
-          <a href="cart.html" class="btn btn-secondary" style="flex: 1; text-align: center;">View Bag (<span class="cart-count">0</span>)</a>
-        </div>
-
-        <button type="button" class="btn-logout" id="profile-btn-logout">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-          Logout of Account
+        <hr class="user-dropdown-divider">
+        <button class="user-dropdown-item" onclick="logout()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+          Logout
         </button>
       </div>
     </div>
   `;
 
-  document.body.insertAdjacentHTML("beforeend", modalMarkup);
-  attachAuthEventListeners();
-}
+  navActions.insertBefore(wrap, hamburger);
 
-// ==========================================================================
-// 4. MODAL INTERACTIONS & STATE MANAGEMENT
-// ==========================================================================
-
-let pendingCartAction = null;
-
-function openAuthModal(initialTab = "login", options = {}) {
-  ensureAuthModalsInDOM();
-  const modal = document.getElementById("fiona-auth-modal");
-  if (!modal) return;
-
-  if (options.pendingProduct) {
-    pendingCartAction = options.pendingProduct;
-  }
-
-  const alertBox = document.getElementById("auth-alert-box");
-  if (alertBox) {
-    if (options.reason) {
-      alertBox.textContent = `🌸 ${options.reason}`;
-      alertBox.style.display = "block";
-    } else {
-      alertBox.style.display = "none";
-      alertBox.textContent = "";
-    }
-  }
-
-  // Switch to requested tab
-  switchAuthTab(initialTab);
-
-  modal.classList.add("open");
-  document.body.style.overflow = "hidden";
-
-  // Focus appropriate first input
-  setTimeout(() => {
-    if (initialTab === "login") {
-      const el = document.getElementById("login-phone");
-      if (el) el.focus();
-    } else {
-      const el = document.getElementById("reg-name");
-      if (el) el.focus();
-    }
-  }, 100);
-}
-
-function closeAuthModal() {
-  const modal = document.getElementById("fiona-auth-modal");
-  if (modal) {
-    modal.classList.remove("open");
-  }
-  if (document.body) {
-    document.body.style.overflow = "";
+  // Mobile nav link
+  const mobileNavLinks = document.querySelector('.mobile-nav-links');
+  if (mobileNavLinks && !document.getElementById('mobile-nav-auth-link')) {
+    const li = document.createElement('li');
+    li.id = 'mobile-nav-auth-link';
+    li.innerHTML = `<a href="#" onclick="openAuthModal('login');return false;">Login / Register</a>`;
+    mobileNavLinks.appendChild(li);
   }
 }
 
-function openProfileModal() {
-  ensureAuthModalsInDOM();
-  const user = getCurrentUser();
-  if (!user) {
-    openAuthModal("login");
-    return;
-  }
-
-  const modal = document.getElementById("fiona-profile-modal");
-  if (!modal) return;
-
-  // Populate data
-  const nameEl = document.getElementById("profile-user-name");
-  const phoneEl = document.getElementById("profile-user-phone");
-  const cityEl = document.getElementById("profile-user-city");
-  const addressEl = document.getElementById("profile-user-address");
-  const avatarEl = document.getElementById("profile-avatar-initials");
-
-  if (nameEl) nameEl.textContent = user.name || "Customer";
-  if (phoneEl) phoneEl.textContent = `+91 ${user.number}`;
-  if (cityEl) cityEl.textContent = user.city || "Maharashtra";
-  if (addressEl) addressEl.textContent = user.address || "Address not provided";
-  
-  if (avatarEl) {
-    const initials = (user.name || "F").trim().split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2);
-    avatarEl.textContent = initials || "🌸";
-  }
-
-  modal.classList.add("open");
-  document.body.style.overflow = "hidden";
-}
-
-function closeProfileModal() {
-  const modal = document.getElementById("fiona-profile-modal");
-  if (modal) {
-    modal.classList.remove("open");
-  }
-  if (document.body) {
-    document.body.style.overflow = "";
-  }
-}
-
-function switchAuthTab(tabName) {
-  const loginTabBtn = document.getElementById("tab-btn-login");
-  const regTabBtn = document.getElementById("tab-btn-register");
-  const loginPanel = document.getElementById("auth-panel-login");
-  const regPanel = document.getElementById("auth-panel-register");
-  const title = document.getElementById("auth-modal-title");
-  const subtitle = document.getElementById("auth-modal-subtitle");
-
-  if (tabName === "register") {
-    if (loginTabBtn) {
-      loginTabBtn.classList.remove("active");
-      loginTabBtn.setAttribute("aria-selected", "false");
-    }
-    if (regTabBtn) {
-      regTabBtn.classList.add("active");
-      regTabBtn.setAttribute("aria-selected", "true");
-    }
-    if (loginPanel) loginPanel.classList.remove("active");
-    if (regPanel) regPanel.classList.add("active");
-
-    if (title) title.textContent = "Create Your Account";
-    if (subtitle) subtitle.textContent = "Join Fiona Florist to order everlasting handmade bouquets across Maharashtra.";
-  } else {
-    if (loginTabBtn) {
-      loginTabBtn.classList.add("active");
-      loginTabBtn.setAttribute("aria-selected", "true");
-    }
-    if (regTabBtn) {
-      regTabBtn.classList.remove("active");
-      regTabBtn.setAttribute("aria-selected", "false");
-    }
-    if (loginPanel) loginPanel.classList.add("active");
-    if (regPanel) regPanel.classList.remove("active");
-
-    if (title) title.textContent = "Welcome Back";
-    if (subtitle) subtitle.textContent = "Log in with your registered phone number and password.";
-  }
-}
-
-// ==========================================================================
-// 5. EVENT LISTENERS & INPUT RESTRICTIONS
-// ==========================================================================
-
-function attachAuthEventListeners() {
-  // Modal Close buttons
-  const authCloseBtn = document.getElementById("auth-close-btn");
-  if (authCloseBtn) {
-    authCloseBtn.addEventListener("click", closeAuthModal);
-  }
-
-  const profileCloseBtn = document.getElementById("profile-close-btn");
-  if (profileCloseBtn) {
-    profileCloseBtn.addEventListener("click", closeProfileModal);
-  }
-
-  // Close modals on clicking background overlay
-  const authModal = document.getElementById("fiona-auth-modal");
-  if (authModal) {
-    authModal.addEventListener("click", (e) => {
-      if (e.target === authModal) closeAuthModal();
-    });
-  }
-
-  const profileModal = document.getElementById("fiona-profile-modal");
-  if (profileModal) {
-    profileModal.addEventListener("click", (e) => {
-      if (e.target === profileModal) closeProfileModal();
-    });
-  }
-
-  // Close modals on Escape key
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
+// ============================================================
+// GLOBAL EVENT LISTENERS
+// ============================================================
+function setupAuthEventListeners() {
+  document.addEventListener('click', e => {
+    // Close modal on backdrop
+    if (e.target.id === 'auth-modal-backdrop' || e.target.id === 'auth-close-btn') {
       closeAuthModal();
-      closeProfileModal();
+    }
+    // Close dropdown when clicking outside
+    if (!e.target.closest('.auth-user-wrap')) {
+      closeUserDropdown();
     }
   });
 
-  // Tab buttons
-  const tabLogin = document.getElementById("tab-btn-login");
-  const tabReg = document.getElementById("tab-btn-register");
-  if (tabLogin) tabLogin.addEventListener("click", () => switchAuthTab("login"));
-  if (tabReg) tabReg.addEventListener("click", () => switchAuthTab("register"));
-
-  // Switch links
-  const switchToReg = document.getElementById("switch-to-register");
-  const switchToLogin = document.getElementById("switch-to-login");
-  if (switchToReg) switchToReg.addEventListener("click", () => switchAuthTab("register"));
-  if (switchToLogin) switchToLogin.addEventListener("click", () => switchAuthTab("login"));
-
-  // Profile Logout button
-  const logoutBtn = document.getElementById("profile-btn-logout");
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", logoutUser);
-  }
-
-  // Password visibility toggles
-  document.querySelectorAll(".auth-pwd-toggle").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const targetId = btn.getAttribute("data-target");
-      const input = document.getElementById(targetId);
-      if (input) {
-        if (input.type === "password") {
-          input.type = "text";
-          btn.textContent = "🙈";
-        } else {
-          input.type = "password";
-          btn.textContent = "👁️";
-        }
-      }
-    });
-  });
-
-  // ========================================================================
-  // STRICT NUMERIC INPUT RESTRICTION (No alphabets, no symbols allowed)
-  // Requirement: "login only number alphabet charater not allow"
-  // ========================================================================
-  document.querySelectorAll(".numbers-only-input").forEach(input => {
-    // 1. Prevent typing alphabetic characters or symbols via keyboard
-    input.addEventListener("keypress", (e) => {
-      // Allow navigation/editing keys
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
-      
-      const char = String.fromCharCode(e.charCode || e.keyCode);
-      // Only digits 0-9 permitted
-      if (!/^[0-9]$/.test(char)) {
-        e.preventDefault();
-        showInputWarning(input, "⚠️ Only numbers (0-9) allowed. Alphabets & symbols are not permitted.");
-      }
-    });
-
-    // 2. Sanitize pasted content or autofill immediately
-    input.addEventListener("input", () => {
-      const original = input.value;
-      const sanitized = original.replace(/\D/g, ""); // strip all non-digits
-      if (original !== sanitized) {
-        input.value = sanitized;
-        showInputWarning(input, "⚠️ Only numbers (0-9) allowed. Non-numeric characters were removed.");
-      } else {
-        clearInputWarning(input);
-      }
-    });
-  });
-
-  // ========================================================================
-  // LIVE PASSWORD STRENGTH MONITORING (During Registration)
-  // Requirement: "set a strong password"
-  // ========================================================================
-  const regPwdInput = document.getElementById("reg-password");
-  if (regPwdInput) {
-    regPwdInput.addEventListener("input", () => {
-      const val = regPwdInput.value;
-      const result = evaluatePasswordStrength(val);
-
-      const fill = document.getElementById("pwd-meter-bar-fill");
-      const badge = document.getElementById("pwd-meter-badge");
-
-      if (fill) {
-        fill.style.width = val ? `${result.percent}%` : "0%";
-        fill.style.backgroundColor = result.color;
-      }
-
-      if (badge) {
-        badge.textContent = val ? result.label : "Enter password";
-        badge.style.color = val ? result.color : "var(--color-text-muted)";
-      }
-
-      // Update individual rule pills
-      updateRuleState("rule-len", result.hasLength);
-      updateRuleState("rule-upper", result.hasUpper);
-      updateRuleState("rule-lower", result.hasLower);
-      updateRuleState("rule-num", result.hasNumber);
-      updateRuleState("rule-special", result.hasSpecial);
-    });
-  }
-
-  // ========================================================================
-  // FORM SUBMISSION: LOGIN
-  // ========================================================================
-  const loginForm = document.getElementById("fiona-login-form");
-  if (loginForm) {
-    loginForm.addEventListener("submit", handleLoginSubmit);
-  }
-
-  // ========================================================================
-  // FORM SUBMISSION: REGISTER
-  // ========================================================================
-  const regForm = document.getElementById("fiona-register-form");
-  if (regForm) {
-    regForm.addEventListener("submit", handleRegisterSubmit);
-  }
-}
-
-function updateRuleState(ruleId, isPassed) {
-  const el = document.getElementById(ruleId);
-  if (!el) return;
-  if (isPassed) {
-    el.classList.add("rule-passed");
-    el.textContent = el.textContent.replace(/^○|^✗/, "✓");
-  } else {
-    el.classList.remove("rule-passed");
-    el.textContent = el.textContent.replace(/^✓|^✗/, "○");
-  }
-}
-
-function showInputWarning(inputEl, message) {
-  const parent = inputEl.closest(".auth-form-group");
-  if (!parent) return;
-  const errorEl = parent.querySelector(".auth-field-error");
-  if (errorEl) {
-    errorEl.textContent = message;
-    errorEl.style.display = "block";
-    clearTimeout(errorEl._timer);
-    errorEl._timer = setTimeout(() => {
-      errorEl.textContent = "";
-      errorEl.style.display = "none";
-    }, 3500);
-  }
-}
-
-function clearInputWarning(inputEl) {
-  const parent = inputEl.closest(".auth-form-group");
-  if (!parent) return;
-  const errorEl = parent.querySelector(".auth-field-error");
-  if (errorEl && errorEl.textContent.includes("Only numbers")) {
-    errorEl.textContent = "";
-    errorEl.style.display = "none";
-  }
-}
-
-// ==========================================================================
-// 6. LOGIN HANDLER
-// ==========================================================================
-
-function handleLoginSubmit(e) {
-  e.preventDefault();
-
-  const phoneInput = document.getElementById("login-phone");
-  const pwdInput = document.getElementById("login-password");
-  const phoneError = document.getElementById("login-phone-error");
-  const pwdError = document.getElementById("login-password-error");
-
-  // Reset errors
-  if (phoneError) phoneError.textContent = "";
-  if (pwdError) pwdError.textContent = "";
-
-  const phone = (phoneInput ? phoneInput.value : "").trim();
-  const password = pwdInput ? pwdInput.value : "";
-
-  // 1. Validate Phone Number (Only numbers, 10 digits)
-  if (!phone) {
-    if (phoneError) phoneError.textContent = "Please enter your mobile number.";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  // Strict check: non-digits not permitted
-  if (!/^\d+$/.test(phone)) {
-    if (phoneError) phoneError.textContent = "Only numbers are allowed. Alphabets & characters are not permitted!";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  if (phone.length !== 10) {
-    if (phoneError) phoneError.textContent = "Please enter a complete 10-digit mobile number.";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  // 2. Validate Password
-  if (!password) {
-    if (pwdError) pwdError.textContent = "Please enter your password.";
-    if (pwdInput) pwdInput.focus();
-    return;
-  }
-
-  // 3. Find User
-  const users = getRegisteredUsers();
-  const matchedUser = users.find(u => u.number === phone);
-
-  if (!matchedUser) {
-    if (phoneError) {
-      phoneError.textContent = "No account found with this phone number. Please click 'Register' to create one.";
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeAuthModal();
+      closeUserDropdown();
     }
-    safeToast("Account not found. Please register first. 🌸", "error");
-    return;
-  }
-
-  // 4. Verify Password
-  if (matchedUser.password !== password) {
-    if (pwdError) pwdError.textContent = "Incorrect password. Please try again.";
-    safeToast("Incorrect password. Please check and try again.", "error");
-    if (pwdInput) pwdInput.focus();
-    return;
-  }
-
-  // 5. Successful Login
-  const sessionUser = {
-    id: matchedUser.id,
-    name: matchedUser.name,
-    number: matchedUser.number,
-    city: matchedUser.city,
-    address: matchedUser.address,
-    loginAt: new Date().toISOString()
-  };
-
-  setCurrentUser(sessionUser);
-  closeAuthModal();
-  safeToast(`Welcome back, ${matchedUser.name}! 🌸`, "success");
-
-  // If there was a pending Add to Bag intent, fulfill it now!
-  fulfillPendingCart();
-}
-
-// ==========================================================================
-// 7. REGISTRATION HANDLER
-// ==========================================================================
-
-function handleRegisterSubmit(e) {
-  e.preventDefault();
-
-  const nameInput = document.getElementById("reg-name");
-  const phoneInput = document.getElementById("reg-phone");
-  const cityInput = document.getElementById("reg-city");
-  const addressInput = document.getElementById("reg-address");
-  const pwdInput = document.getElementById("reg-password");
-  const confirmPwdInput = document.getElementById("reg-confirm-password");
-
-  const nameError = document.getElementById("reg-name-error");
-  const phoneError = document.getElementById("reg-phone-error");
-  const cityError = document.getElementById("reg-city-error");
-  const addressError = document.getElementById("reg-address-error");
-  const pwdError = document.getElementById("reg-password-error");
-  const confirmPwdError = document.getElementById("reg-confirm-password-error");
-
-  // Clear errors
-  [nameError, phoneError, cityError, addressError, pwdError, confirmPwdError].forEach(el => {
-    if (el) el.textContent = "";
-  });
-
-  const name = (nameInput ? nameInput.value : "").trim();
-  const phone = (phoneInput ? phoneInput.value : "").trim();
-  const city = (cityInput ? cityInput.value : "").trim();
-  const address = (addressInput ? addressInput.value : "").trim();
-  const password = pwdInput ? pwdInput.value : "";
-  const confirmPassword = confirmPwdInput ? confirmPwdInput.value : "";
-
-  // 1. Validate Full Name
-  if (!name || name.length < 2) {
-    if (nameError) nameError.textContent = "Please enter your full name (at least 2 letters).";
-    if (nameInput) nameInput.focus();
-    return;
-  }
-
-  // 2. Validate Phone Number (Only numbers, 10 digits)
-  if (!phone) {
-    if (phoneError) phoneError.textContent = "Please enter your 10-digit mobile number.";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  if (!/^\d+$/.test(phone)) {
-    if (phoneError) phoneError.textContent = "Only numbers are allowed. Alphabets and characters are prohibited!";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  if (phone.length !== 10) {
-    if (phoneError) phoneError.textContent = "Mobile number must be exactly 10 digits.";
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  // Check if phone number is already registered
-  const users = getRegisteredUsers();
-  const alreadyExists = users.some(u => u.number === phone);
-  if (alreadyExists) {
-    if (phoneError) phoneError.textContent = "This mobile number is already registered. Please log in instead.";
-    safeToast("Mobile number already registered! Please switch to Login.", "error");
-    if (phoneInput) phoneInput.focus();
-    return;
-  }
-
-  // 3. Validate City
-  if (!city || city.length < 2) {
-    if (cityError) cityError.textContent = "Please provide your city/town in Maharashtra.";
-    if (cityInput) cityInput.focus();
-    return;
-  }
-
-  // 4. Validate Address
-  if (!address || address.length < 6) {
-    if (addressError) addressError.textContent = "Please provide your complete delivery address (minimum 6 characters).";
-    if (addressInput) addressInput.focus();
-    return;
-  }
-
-  // 5. Validate Strong Password
-  const pwdEval = evaluatePasswordStrength(password);
-  if (!pwdEval.isStrong) {
-    if (pwdError) {
-      pwdError.textContent = "Please meet all 5 requirements above to set a strong password!";
-    }
-    safeToast("Please create a strong password meeting all 5 security rules.", "error");
-    if (pwdInput) pwdInput.focus();
-    return;
-  }
-
-  // 6. Validate Password Confirmation
-  if (password !== confirmPassword) {
-    if (confirmPwdError) confirmPwdError.textContent = "Passwords do not match. Please verify.";
-    if (confirmPwdInput) confirmPwdInput.focus();
-    return;
-  }
-
-  // 7. Save New User
-  const newUser = {
-    id: "usr_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
-    name: name,
-    number: phone,
-    city: city,
-    address: address,
-    password: password, // stored for local demonstration authentication
-    registeredAt: new Date().toISOString()
-  };
-
-  users.push(newUser);
-  saveRegisteredUsers(users);
-
-  // Automatically log user in
-  const sessionUser = {
-    id: newUser.id,
-    name: newUser.name,
-    number: newUser.number,
-    city: newUser.city,
-    address: newUser.address,
-    loginAt: new Date().toISOString()
-  };
-
-  setCurrentUser(sessionUser);
-  closeAuthModal();
-  safeToast(`Account created successfully! Welcome to Fiona Florist, ${newUser.name}! 🌸`, "success");
-
-  // Reset forms
-  regForm.reset();
-  const fill = document.getElementById("pwd-meter-bar-fill");
-  const badge = document.getElementById("pwd-meter-badge");
-  if (fill) fill.style.width = "0%";
-  if (badge) badge.textContent = "Enter password";
-  ["rule-len", "rule-upper", "rule-lower", "rule-num", "rule-special"].forEach(id => {
-    updateRuleState(id, false);
-  });
-
-  // Fulfill any pending item
-  fulfillPendingCart();
-}
-
-/**
- * If the user attempted to add an item while logged out,
- * add it immediately after successful authentication.
- */
-function fulfillPendingCart() {
-  if (pendingCartAction && typeof addToCart === "function") {
-    const item = pendingCartAction;
-    pendingCartAction = null;
-    setTimeout(() => {
-      addToCart(item.productId, item.variant, item.quantity);
-    }, 400);
-  }
-}
-
-// ==========================================================================
-// 8. GLOBAL UI SYNCHRONIZATION
-// ==========================================================================
-
-function updateAuthUI() {
-  const user = getCurrentUser();
-  const isLoggedIn = user !== null;
-
-  // 1. Update Desktop Nav Action Button
-  const authNavBtns = document.querySelectorAll(".auth-nav-btn");
-  authNavBtns.forEach(btn => {
-    const dot = btn.querySelector(".user-status-dot");
-    const nameLabel = btn.querySelector(".auth-btn-label");
-
-    if (isLoggedIn) {
-      btn.classList.add("is-logged-in");
-      btn.setAttribute("title", `Logged in as ${user.name} (Click for Profile)`);
-      btn.setAttribute("aria-label", `Account Profile: ${user.name}`);
-      if (dot) dot.style.display = "block";
-      if (nameLabel) {
-        nameLabel.textContent = user.name.split(" ")[0];
-        nameLabel.style.display = "inline";
-      }
-    } else {
-      btn.classList.remove("is-logged-in");
-      btn.setAttribute("title", "Login or Register");
-      btn.setAttribute("aria-label", "Login or Register");
-      if (dot) dot.style.display = "none";
-      if (nameLabel) {
-        nameLabel.textContent = "Login";
-        nameLabel.style.display = "none";
-      }
+    if (e.key === 'Enter') {
+      const id = document.activeElement?.id;
+      if (['login-mobile', 'login-password'].includes(id))        handleLogin();
+      if (['reg-name','reg-mobile','reg-city','reg-password','reg-confirm-password'].includes(id)) handleRegister();
     }
   });
 
-  // 2. Update Mobile Menu Auth item
-  const mobileAuthText = document.getElementById("mobile-auth-text");
-  if (mobileAuthText) {
-    if (isLoggedIn) {
-      mobileAuthText.textContent = `Hi, ${user.name.split(" ")[0]} (My Account)`;
-    } else {
-      mobileAuthText.textContent = "Login / Register";
+  // Digits-only for register phone field
+  document.addEventListener('input', e => {
+    if (e.target.id === 'reg-mobile') {
+      e.target.value = e.target.value.replace(/\D/g, '');
     }
-  }
-
-  // 3. Auto-fill Checkout fields if currently on checkout.html
-  if (isLoggedIn && (document.getElementById("checkout-form") || window.location.href.includes("checkout"))) {
-    const nameInput = document.getElementById("cust-name");
-    const phoneInput = document.getElementById("cust-phone");
-    const cityInput = document.getElementById("cust-city");
-    const addressInput = document.getElementById("cust-address");
-
-    if (nameInput && !nameInput.value) nameInput.value = user.name;
-    if (phoneInput && !phoneInput.value) phoneInput.value = user.number;
-    if (cityInput && !cityInput.value) cityInput.value = user.city;
-    if (addressInput && !addressInput.value) addressInput.value = user.address;
-
-    // Show a neat notice
-    let notice = document.getElementById("checkout-auth-autofill-notice");
-    if (!notice && document.getElementById("checkout-form")) {
-      notice = document.createElement("div");
-      notice.id = "checkout-auth-autofill-notice";
-      notice.className = "checkout-auth-notice";
-      notice.innerHTML = `
-        <span>🌸 Logged in as <strong>${user.name}</strong> (${user.number}). Delivery details auto-filled!</span>
-      `;
-      const form = document.getElementById("checkout-form");
-      form.parentNode.insertBefore(notice, form);
-    }
-  }
+  });
 }
 
-// ==========================================================================
-// 9. INITIALIZATION
-// ==========================================================================
-
-document.addEventListener("DOMContentLoaded", () => {
-  ensureAuthModalsInDOM();
-  updateAuthUI();
-
-  // Desktop Navbar Auth Buttons trigger
-  document.querySelectorAll(".auth-nav-btn").forEach(btn => {
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      if (isUserLoggedIn()) {
-        openProfileModal();
-      } else {
-        openAuthModal("login");
-      }
-    });
-  });
-
-  // Mobile drawer auth link trigger
-  const mobileTrigger = document.getElementById("mobile-auth-trigger");
-  if (mobileTrigger) {
-    mobileTrigger.addEventListener("click", (e) => {
-      e.preventDefault();
-      // Close mobile menu if open
-      const closeMobile = document.querySelector(".close-mobile-nav");
-      if (closeMobile) closeMobile.click();
-
-      if (isUserLoggedIn()) {
-        openProfileModal();
-      } else {
-        openAuthModal("login");
-      }
-    });
-  }
-});
+// ============================================================
+// INLINE eye icon for initial render (before DOM ready)
+// ============================================================
+function eyeIcon() {
+  return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+}

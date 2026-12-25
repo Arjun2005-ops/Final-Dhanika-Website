@@ -12,6 +12,25 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentCategory = "all";
   let searchQuery = "";
   let currentSort = "default";
+  let visibleProducts = PRODUCTS_DATA;
+
+  function escapeHtml(value) {
+    return String(value || "").replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[character]);
+  }
+
+  function safeMediaUrl(value) {
+    if (!value) return "";
+    const str = String(value).trim();
+    if (str.startsWith("data:image/") || str.startsWith("data:video/")) return str;
+    try {
+      const url = new URL(str, window.location.href);
+      return (url.protocol === "https:" || url.protocol === "http:" || url.origin === window.location.origin) ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
 
   // Check URL query parameters (e.g. ?search=rose or ?category=tulips)
   const urlParams = new URLSearchParams(window.location.search);
@@ -23,27 +42,67 @@ document.addEventListener("DOMContentLoaded", () => {
     currentCategory = urlParams.get("category").toLowerCase();
   }
 
-  // Category tabs click delegation (supports dynamically added categories from admin)
-  const categoryTabsContainer = document.querySelector(".category-tabs");
-  if (categoryTabsContainer) {
-    categoryTabsContainer.addEventListener("click", (e) => {
-      const btn = e.target.closest(".filter-btn");
-      if (!btn) return;
-      categoryTabsContainer.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      currentCategory = (btn.getAttribute("data-category") || "all").toLowerCase();
-      renderProducts();
+  // Function to render dynamic category filter tabs
+  function renderCategoryTabs() {
+    const tabsContainers = document.querySelectorAll(".category-tabs");
+    if (!tabsContainers || tabsContainers.length === 0) return;
+
+    const categories = (typeof StoreData !== "undefined" && typeof StoreData.loadCategories === "function")
+      ? StoreData.loadCategories()
+      : [
+          { id: "bouquets", name: "Bouquets" },
+          { id: "roses", name: "Roses" },
+          { id: "sunflowers", name: "Sunflowers" },
+          { id: "flowers", name: "Stems & Lilies" },
+          { id: "keychains", name: "Keychains" },
+          { id: "accessories", name: "Hair Accessories" }
+        ];
+
+    const totalCount = visibleProducts.length;
+
+    tabsContainers.forEach(container => {
+      let html = `<button type="button" class="filter-btn ${currentCategory === 'all' ? 'active' : ''}" data-category="all">All Items (${totalCount})</button>`;
+      
+      categories.forEach(cat => {
+        // Count items matching this category
+        const count = visibleProducts.filter(p => {
+          if (cat.id === "bouquets") return p.type === "bouquet" || p.category === "bouquets";
+          if (cat.id === "roses") return p.category === "roses";
+          if (cat.id === "sunflowers") return p.category === "sunflowers" || p.id.includes("sunflower");
+          if (cat.id === "flowers") return p.category === "flowers" || p.category === "lilies";
+          if (cat.id === "keychains") return p.category === "keychains" || p.type === "keychain";
+          if (cat.id === "accessories") return p.category === "accessories" || p.type === "accessory";
+          return p.category === cat.id || p.type === cat.id;
+        }).length;
+
+        const countBadge = count > 0 ? ` (${count})` : "";
+        const isActive = currentCategory === cat.id ? "active" : "";
+        html += `<button type="button" class="filter-btn ${isActive}" data-category="${escapeHtml(cat.id)}">${escapeHtml(cat.name)}${countBadge}</button>`;
+      });
+
+      container.innerHTML = html;
+
+      // Bind click listeners
+      container.querySelectorAll(".filter-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".category-tabs .filter-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          currentCategory = btn.getAttribute("data-category");
+          renderProducts();
+        });
+      });
     });
   }
 
-  // Update initial active filter button state
+  // Initial tab binding if HTML already has buttons
   if (filterButtons.length > 0) {
     filterButtons.forEach(btn => {
-      if ((btn.getAttribute("data-category") || "").toLowerCase() === currentCategory) {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".category-tabs .filter-btn").forEach(b => b.classList.remove("active"));
         btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
+        currentCategory = btn.getAttribute("data-category");
+        renderProducts();
+      });
     });
   }
 
@@ -65,9 +124,7 @@ document.addEventListener("DOMContentLoaded", () => {
    * Filter and sort products according to user interaction
    */
   function getFilteredProducts() {
-    if (typeof PRODUCTS_DATA === "undefined") return [];
-
-    return PRODUCTS_DATA.filter(product => {
+    return visibleProducts.filter(product => {
       // Category match
       let matchCategory = true;
       if (currentCategory === "bouquets") {
@@ -85,10 +142,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (currentCategory === "singles") {
         matchCategory = product.type === "single";
       } else if (currentCategory !== "all") {
-        const prodCat = (product.category || "").toLowerCase();
-        const prodType = (product.type || "").toLowerCase();
-        const targetCat = currentCategory.toLowerCase();
-        matchCategory = prodCat === targetCat || prodType === targetCat;
+        matchCategory = product.category === currentCategory || product.type === currentCategory;
       }
 
       // Search query match
@@ -124,7 +178,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <div class="no-results-icon" style="font-size: 3rem; margin-bottom: 1rem;">🌸</div>
           <h3 class="heading-tertiary">No Creations Found</h3>
           <p class="text-muted" style="margin-bottom: 1.5rem;">
-            We couldn't find any creations matching "${searchQuery || currentCategory}".
+            We couldn't find any creations matching "${escapeHtml(searchQuery || currentCategory)}".
           </p>
           <button class="btn btn-secondary btn-sm" id="btn-reset-filters">
             Show All Creations
@@ -148,9 +202,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     productsContainer.innerHTML = filtered.map(product => {
-      const singlePrice = product.prices.single;
-      const singleOriginal = product.originalPrices.single;
+      const singlePrice = Number(product.prices.single) || 0;
+      const singleOriginal = Number(product.originalPrices.single) || 0;
       const isPack = product.type === "keychain" || product.type === "accessory";
+      const imageUrl = safeMediaUrl(product.image);
+      const videoUrl = safeMediaUrl(product.video);
       const categoryLabel = product.type === "bouquet" 
         ? "Handcrafted Bouquet" 
         : product.type === "keychain" 
@@ -166,14 +222,18 @@ document.addEventListener("DOMContentLoaded", () => {
       
       return `
         <article class="product-card" data-product-id="${product.id}">
-          ${product.badge ? `<span class="card-badge">${product.badge}</span>` : ""}
+          ${product.badge ? `<span class="card-badge">${escapeHtml(product.badge)}</span>` : ""}
           <div class="card-image-box">
-            <img src="${encodeURI(product.image)}" alt="${product.name} - Handmade Pipe Cleaner" loading="lazy">
+            ${videoUrl
+              ? `<video src="${escapeHtml(videoUrl)}" aria-label="${escapeHtml(product.name)} video" controls preload="metadata"></video>`
+              : imageUrl
+                ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)} - Handmade Pipe Cleaner" loading="lazy">`
+                : `<div class="card-image-placeholder" aria-label="No product photo available">🌸</div>`}
           </div>
           <div class="card-content">
-            <span class="card-category">${categoryLabel}</span>
-            <h3 class="card-title">${product.name}</h3>
-            <p class="card-description">${product.description}</p>
+            <span class="card-category">${escapeHtml(categoryLabel)}</span>
+            <h3 class="card-title">${escapeHtml(product.name)}</h3>
+            <p class="card-description">${escapeHtml(product.description)}</p>
             
             <div class="variant-selector">
               <span class="variant-label">${variantLabel}</span>
@@ -243,8 +303,8 @@ document.addEventListener("DOMContentLoaded", () => {
           currentVariant = btn.getAttribute("data-variant");
 
           // Update Price
-          const newPrice = product.prices[currentVariant];
-          const newOrig = product.originalPrices[currentVariant];
+          const newPrice = Number(product.prices[currentVariant]) || 0;
+          const newOrig = Number(product.originalPrices[currentVariant]) || 0;
           if (priceVal) priceVal.textContent = newPrice;
           if (origPriceVal) origPriceVal.textContent = newOrig;
         });
@@ -279,6 +339,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Initial render
-  renderProducts();
+  StoreData.loadProducts().then(products => {
+    visibleProducts = products;
+    window.STORE_PRODUCTS = products;
+    renderCategoryTabs();
+    renderProducts();
+  }).catch(error => {
+    console.error("Could not load products from storage:", error);
+    productsContainer.innerHTML = '<p class="store-load-error" role="status">The shop is temporarily unavailable. Please try again later.</p>';
+  });
 });
