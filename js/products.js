@@ -13,7 +13,7 @@ const PRODUCTS_DATA = [
     type: "bouquet",
     badge: "Bestseller",
     description: "Grand handcrafted pipe-cleaner floral bouquet with multiple exquisite blooms, wrapped in frosted floral wrap with a satin ribbon.",
-    image: "assets/images/special-bouquet-550.jpeg",
+    image: "assets/image/special-bouquet-550.jpeg",
     prices: {
       single: 550,
       double: 1050,
@@ -34,7 +34,7 @@ const PRODUCTS_DATA = [
     type: "bouquet",
     badge: "Special Edition",
     description: "Heartfelt birthday celebration floral arrangement featuring cheerful pipe-cleaner blooms and an inspiring birthday quote card.",
-    image: "assets/images/birthday-quotes-500.jpeg",
+    image: "assets/image/birthday-quotes-500.jpeg",
     prices: {
       single: 500,
       double: 950,
@@ -55,7 +55,7 @@ const PRODUCTS_DATA = [
     type: "bouquet",
     badge: "Popular",
     description: "Adorable compact pipe-cleaner floral bouquet in pastel wrapper. The perfect little desk accent or sweet friendly gift.",
-    image: "assets/images/mini-bouquet-120.jpeg",
+    image: "assets/image/mini-bouquet-120.jpeg",
     prices: {
       single: 120,
       double: 230,
@@ -76,7 +76,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Romantic",
     description: "Intricately twisted crimson chenille petals with natural green stem and leaves. The everlasting symbol of love that never wilts.",
-    image: "assets/images/rose-120.jpeg",
+    image: "assets/image/rose-120.jpeg",
     prices: {
       single: 120,
       double: 230,
@@ -97,7 +97,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Trending",
     description: "Delicate baby-pink handcrafted pipe-cleaner rose blooming with sweetness and elegance. Soft to the touch and permanently fresh.",
-    image: "assets/images/pink-rose-120.jpeg",
+    image: "assets/image/pink-rose-120.jpeg",
     prices: {
       single: 120,
       double: 230,
@@ -118,7 +118,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Bestseller",
     description: "Cheerful handmade pipe-cleaner sunflower with textured dark chocolate seed center and radiant golden-yellow petals.",
-    image: "assets/images/sunflower-150.jpeg",
+    image: "assets/image/sunflower-150.jpeg",
     prices: {
       single: 150,
       double: 280,
@@ -139,7 +139,7 @@ const PRODUCTS_DATA = [
     type: "accessory",
     badge: "New Arrival",
     description: "Charming handcrafted sunflower hair accessory crafted with velvety chenille stems. A joyful floral touch for any hairstyle.",
-    image: "assets/images/hair-sunflower-150.jpeg",
+    image: "assets/image/hair-sunflower-150.jpeg",
     prices: {
       single: 150,
       double: 280,
@@ -160,7 +160,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Artisanal",
     description: "Graceful white pipe-cleaner lily with elongated flared petals and delicate stamen accents, symbolizing peace and purity.",
-    image: "assets/images/white-150.jpeg",
+    image: "assets/image/white-150.jpeg",
     prices: {
       single: 150,
       double: 280,
@@ -181,7 +181,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Handcrafted",
     description: "Sweet pink floral stem handcrafted with fluffy pipe cleaners and leafy green sepals. Ideal for single bud vases or bouquets.",
-    image: "assets/images/pink-flower-120.jpeg",
+    image: "assets/image/pink-flower-120.jpeg",
     prices: {
       single: 120,
       double: 230,
@@ -202,7 +202,7 @@ const PRODUCTS_DATA = [
     type: "single",
     badge: "Vibrant",
     description: "Striking scarlet floral stem shaped with rich velvety chenille stems, creating a bold, charming everlasting accent.",
-    image: "assets/images/red-flower-130.jpeg",
+    image: "assets/image/red-flower-130.jpeg",
     prices: {
       single: 130,
       double: 250,
@@ -223,7 +223,7 @@ const PRODUCTS_DATA = [
     type: "keychain",
     badge: "Handmade Charm",
     description: "Whimsical handcrafted butterfly keychain sculpted with colorful craft stems and durable key ring. A delightful bag charm.",
-    image: "assets/images/butterfly-key-chain-70.jpeg",
+    image: "assets/image/butterfly-key-chain-70.jpeg",
     prices: {
       single: 70,
       double: 130,
@@ -244,7 +244,7 @@ const PRODUCTS_DATA = [
     type: "keychain",
     badge: "Cute Gift",
     description: "Miniature handcrafted flower keychain that keeps a lovely everlasting bloom attached to your keys or backpack.",
-    image: "assets/images/flower-key-chain-60.jpeg",
+    image: "assets/image/flower-key-chain-60.jpeg",
     prices: {
       single: 60,
       double: 110,
@@ -265,7 +265,7 @@ const PRODUCTS_DATA = [
     type: "keychain",
     badge: "Unique",
     description: "Creative handmade spider keychain crafted with flexible chenille stems and sturdy keyring. A playful novelty accessory.",
-    image: "assets/images/spider-key-chain-60.jpeg",
+    image: "assets/image/spider-key-chain-60.jpeg",
     prices: {
       single: 60,
       double: 110,
@@ -286,7 +286,7 @@ const PRODUCTS_DATA = [
     type: "keychain",
     badge: "Artisanal",
     description: "Artisanal handmade keychain with soft chenille detailing. Sturdy hardware attached, ready to accessorize your daily carry.",
-    image: "assets/images/key-chain-50.jpeg",
+    image: "assets/image/key-chain-50.jpeg",
     prices: {
       single: 50,
       double: 95,
@@ -307,7 +307,7 @@ const PRODUCTS_DATA = [
     type: "keychain",
     badge: "Pocket Love",
     description: "Cute handmade plush heart keychain in pastel tones. Light, soft, and a thoughtful little token of affection.",
-    image: "assets/images/heart-key-chain-40.jpeg",
+    image: "assets/image/heart-key-chain-40.jpeg",
     prices: {
       single: 40,
       double: 75,

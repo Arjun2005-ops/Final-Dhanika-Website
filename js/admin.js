@@ -361,14 +361,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const item = document.createElement("div");
       item.className = "admin-list-item";
       
-      const thumb = p.image || "assets/logo/logo.jpeg";
+      const thumb = p.image || "assets/Logo/logo.jpeg";
       const badgeHtml = p.badge ? `<span class="badge-mini">${p.badge}</span>` : "";
       const statusText = p.active !== false ? "Visible" : "Hidden";
       const statusClass = p.active !== false ? "status-visible" : "status-hidden";
 
       item.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.75rem; min-width:0;">
-          <img src="${thumb}" alt="" class="admin-thumb" onerror="this.src='assets/logo/logo.jpeg'">
+          <img src="${thumb}" alt="" class="admin-thumb" onerror="this.src='assets/Logo/logo.jpeg'">
           <div style="min-width:0;">
             <strong style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name} ${badgeHtml}</strong>
             <small>₹${p.prices?.single || 0} · ${p.category} · <span class="${statusClass}">${statusText}</span></small>
@@ -489,7 +489,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const origDouble = Number(document.getElementById("original-double").value) || Math.round(double * 1.25);
       const origTriple = Number(document.getElementById("original-triple").value) || Math.round(triple * 1.25);
 
-      const finalImage = pendingProductImageData || document.getElementById("product-image").value.trim() || "assets/logo/logo.jpeg";
+      const finalImage = pendingProductImageData || document.getElementById("product-image").value.trim() || "assets/Logo/logo.jpeg";
       const finalVideo = pendingProductVideoData || document.getElementById("product-video").value.trim() || "";
 
       const productObj = {
