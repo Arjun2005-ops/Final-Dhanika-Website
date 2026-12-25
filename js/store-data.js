@@ -19,6 +19,34 @@ const StoreData = (() => {
     { id: "accessories", name: "Hair Accessories", isDefault: true }
   ];
 
+  const LEGACY_IMAGE_MAP = {
+    "assets/images/Speical bouquant 550.jpeg": "assets/images/special-bouquet-550.jpeg",
+    "assets/images/Speical%20bouquant%20550.jpeg": "assets/images/special-bouquet-550.jpeg",
+    "assets/images/birthday quaoutes 500.jpeg": "assets/images/birthday-quotes-500.jpeg",
+    "assets/images/birthday%20quaoutes%20500.jpeg": "assets/images/birthday-quotes-500.jpeg",
+    "assets/images/mini boquant 120.jpeg": "assets/images/mini-bouquet-120.jpeg",
+    "assets/images/rose 120.jpeg": "assets/images/rose-120.jpeg",
+    "assets/images/pink rose 120.jpeg": "assets/images/pink-rose-120.jpeg",
+    "assets/images/sunflower 150.jpeg": "assets/images/sunflower-150.jpeg",
+    "assets/images/hair sunflower 150.jpeg": "assets/images/hair-sunflower-150.jpeg",
+    "assets/images/white 150.jpeg": "assets/images/white-150.jpeg",
+    "assets/images/pink flower 120.jpeg": "assets/images/pink-flower-120.jpeg",
+    "assets/images/red flower 130.jpeg": "assets/images/red-flower-130.jpeg",
+    "assets/images/butterfly key chain 70.jpeg": "assets/images/butterfly-key-chain-70.jpeg",
+    "assets/images/flower key chain 60.jpeg": "assets/images/flower-key-chain-60.jpeg",
+    "assets/images/spider key chan 60.jpeg": "assets/images/spider-key-chain-60.jpeg",
+    "assets/images/key chain 50.jpeg": "assets/images/key-chain-50.jpeg",
+    "assets/images/heart key chain 40 .jpeg": "assets/images/heart-key-chain-40.jpeg"
+  };
+
+  function normalizeProductMedia(product) {
+    if (!product || typeof product !== "object") return product;
+    if (product.image && LEGACY_IMAGE_MAP[product.image]) {
+      return { ...product, image: LEGACY_IMAGE_MAP[product.image] };
+    }
+    return product;
+  }
+
   // ============================================================
   // PRODUCTS
   // ============================================================
@@ -27,7 +55,9 @@ const StoreData = (() => {
       const data = localStorage.getItem(PRODUCTS_STORAGE_KEY);
       if (data) {
         const parsed = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(normalizeProductMedia);
+        }
       }
     } catch (e) {
       console.warn("Could not parse products from storage:", e);

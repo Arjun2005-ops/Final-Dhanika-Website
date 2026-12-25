@@ -250,22 +250,10 @@
   // 7. LAZY IMAGE LOADING OBSERVER (enhanced)
   // =========================================================================
   function initLazyImages() {
-    if (!("IntersectionObserver" in window)) return;
-
-    const lazyImages = document.querySelectorAll("img[loading='lazy']");
-    const imgObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          const img = entry.target;
-          img.style.opacity = "1";
-          imgObserver.unobserve(img);
-        }
-      });
-    }, { rootMargin: "100px" });
-
-    lazyImages.forEach(img => {
-      img.style.opacity = "0";
-      imgObserver.observe(img);
+    // Keep lazy images visible by default so they never get stuck at opacity: 0
+    // on deployed hosts or when IntersectionObserver fires after scroll.
+    document.querySelectorAll("img[loading='lazy']").forEach(img => {
+      img.style.opacity = "1";
     });
   }
 
