@@ -499,7 +499,7 @@ function injectAuthModal() {
       <!-- Header -->
       <div class="auth-modal-header">
         <div class="auth-logo-mini">
-          <img src="assets/Logo/logo.jpeg" alt="Fiona Florist" onerror="this.style.display='none'">
+          <img src="assets/logo/logo.jpeg" alt="Fiona Florist" onerror="this.style.display='none'">
           <span>Fiona Florist</span>
         </div>
         <button class="auth-close-btn" id="auth-close-btn" aria-label="Close login form">&times;</button>

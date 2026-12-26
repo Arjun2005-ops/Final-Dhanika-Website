@@ -20,23 +20,38 @@ const StoreData = (() => {
   ];
 
   const LEGACY_IMAGE_MAP = {
-    "assets/images/Speical bouquant 550.jpeg": "assets/image/special-bouquet-550.jpeg",
-    "assets/images/Speical%20bouquant%20550.jpeg": "assets/image/special-bouquet-550.jpeg",
-    "assets/images/birthday quaoutes 500.jpeg": "assets/image/birthday-quotes-500.jpeg",
-    "assets/images/birthday%20quaoutes%20500.jpeg": "assets/image/birthday-quotes-500.jpeg",
-    "assets/images/mini boquant 120.jpeg": "assets/image/mini-bouquet-120.jpeg",
-    "assets/images/rose 120.jpeg": "assets/image/rose-120.jpeg",
-    "assets/images/pink rose 120.jpeg": "assets/image/pink-rose-120.jpeg",
-    "assets/images/sunflower 150.jpeg": "assets/image/sunflower-150.jpeg",
-    "assets/images/hair sunflower 150.jpeg": "assets/image/hair-sunflower-150.jpeg",
-    "assets/images/white 150.jpeg": "assets/image/white-150.jpeg",
-    "assets/images/pink flower 120.jpeg": "assets/image/pink-flower-120.jpeg",
-    "assets/images/red flower 130.jpeg": "assets/image/red-flower-130.jpeg",
-    "assets/images/butterfly key chain 70.jpeg": "assets/image/butterfly-key-chain-70.jpeg",
-    "assets/images/flower key chain 60.jpeg": "assets/image/flower-key-chain-60.jpeg",
-    "assets/images/spider key chan 60.jpeg": "assets/image/spider-key-chain-60.jpeg",
-    "assets/images/key chain 50.jpeg": "assets/image/key-chain-50.jpeg",
-    "assets/images/heart key chain 40 .jpeg": "assets/image/heart-key-chain-40.jpeg"
+    "assets/images/Speical bouquant 550.jpeg": "assets/images/special-bouquet-550.jpeg",
+    "assets/images/Speical%20bouquant%20550.jpeg": "assets/images/special-bouquet-550.jpeg",
+    "assets/images/birthday quaoutes 500.jpeg": "assets/images/birthday-quotes-500.jpeg",
+    "assets/images/birthday%20quaoutes%20500.jpeg": "assets/images/birthday-quotes-500.jpeg",
+    "assets/images/mini boquant 120.jpeg": "assets/images/mini-bouquet-120.jpeg",
+    "assets/images/rose 120.jpeg": "assets/images/rose-120.jpeg",
+    "assets/images/pink rose 120.jpeg": "assets/images/pink-rose-120.jpeg",
+    "assets/images/sunflower 150.jpeg": "assets/images/sunflower-150.jpeg",
+    "assets/images/hair sunflower 150.jpeg": "assets/images/hair-sunflower-150.jpeg",
+    "assets/images/white 150.jpeg": "assets/images/white-150.jpeg",
+    "assets/images/pink flower 120.jpeg": "assets/images/pink-flower-120.jpeg",
+    "assets/images/red flower 130.jpeg": "assets/images/red-flower-130.jpeg",
+    "assets/images/butterfly key chain 70.jpeg": "assets/images/butterfly-key-chain-70.jpeg",
+    "assets/images/flower key chain 60.jpeg": "assets/images/flower-key-chain-60.jpeg",
+    "assets/images/spider key chan 60.jpeg": "assets/images/spider-key-chain-60.jpeg",
+    "assets/images/key chain 50.jpeg": "assets/images/key-chain-50.jpeg",
+    "assets/images/heart key chain 40 .jpeg": "assets/images/heart-key-chain-40.jpeg",
+    "assets/image/special-bouquet-550.jpeg": "assets/images/special-bouquet-550.jpeg",
+    "assets/image/birthday-quotes-500.jpeg": "assets/images/birthday-quotes-500.jpeg",
+    "assets/image/mini-bouquet-120.jpeg": "assets/images/mini-bouquet-120.jpeg",
+    "assets/image/rose-120.jpeg": "assets/images/rose-120.jpeg",
+    "assets/image/pink-rose-120.jpeg": "assets/images/pink-rose-120.jpeg",
+    "assets/image/sunflower-150.jpeg": "assets/images/sunflower-150.jpeg",
+    "assets/image/hair-sunflower-150.jpeg": "assets/images/hair-sunflower-150.jpeg",
+    "assets/image/white-150.jpeg": "assets/images/white-150.jpeg",
+    "assets/image/pink-flower-120.jpeg": "assets/images/pink-flower-120.jpeg",
+    "assets/image/red-flower-130.jpeg": "assets/images/red-flower-130.jpeg",
+    "assets/image/butterfly-key-chain-70.jpeg": "assets/images/butterfly-key-chain-70.jpeg",
+    "assets/image/flower-key-chain-60.jpeg": "assets/images/flower-key-chain-60.jpeg",
+    "assets/image/spider-key-chain-60.jpeg": "assets/images/spider-key-chain-60.jpeg",
+    "assets/image/key-chain-50.jpeg": "assets/images/key-chain-50.jpeg",
+    "assets/image/heart-key-chain-40.jpeg": "assets/images/heart-key-chain-40.jpeg"
   };
 
   function normalizeProductMedia(product) {
@@ -45,8 +60,8 @@ const StoreData = (() => {
       if (LEGACY_IMAGE_MAP[product.image]) {
         return { ...product, image: LEGACY_IMAGE_MAP[product.image] };
       }
-      if (product.image.startsWith("assets/images/")) {
-        return { ...product, image: product.image.replace("assets/images/", "assets/image/") };
+      if (product.image.startsWith("assets/Logo/")) {
+        return { ...product, image: product.image.replace("assets/Logo/", "assets/logo/") };
       }
     }
     return product;
